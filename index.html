@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limb Lab</title>
+<meta name="claude:search" content="Limb Lab is a first-person wave shooter set in an open desert arena with rooftops, catwalks and jump pads. Armed raiders come through the doors with knives, bats and pistols, and you hold them off with a pistol, rifle, shotgun, sniper rifle, guided rocket launcher, crossbow, pulse rifle and grenades. Every weapon takes limbs off in its own way. Hits draw blood, wounded raiders limp, hop or crawl, and downed ones fall as ragdolls. It has scoring, combos, headshots, medkits, slow motion and a practice mode. 3D browser FPS with an industrial look, orange accents and stencil lettering.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<canvas id="view" tabindex="-1" aria-label="First-person view of the arena"></canvas>
+
+<section id="start" aria-labelledby="title">
+  <div id="menu">
+    <h1 id="title" aria-label="Limb Lab"><span class="cut top" aria-hidden="true">LIMB <em>LAB</em></span><span class="cut low" aria-hidden="true">LIMB <em>LAB</em></span></h1>
+    <p id="pitch">Shoot them to pieces with up to 3 friends.</p>
+    <div id="coop">
+      <div id="coopOff">
+        <label class="lab" for="joinCode">Game code</label>
+        <div id="joinRow">
+          <input id="joinCode" maxlength="5" placeholder="ABCDE" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus>
+          <button id="join" type="button">JOIN GAME</button>
+        </div>
+        <div id="hostRow">
+          <label class="lab" for="pname">Your name</label>
+          <input id="pname" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false">
+          <span>No code?</span><button id="host" class="alt" type="button">HOST A GAME</button>
+        </div>
+      </div>
+      <div id="coopOn" hidden>
+        <span class="lab">Game code</span><strong id="code"></strong>
+        <ul id="lobby"></ul>
+        <div class="row">
+          <button id="goCoop" type="button">START</button>
+          <button id="copy" class="alt" type="button">COPY CODE</button>
+          <button id="leave" class="alt" type="button">LEAVE</button>
+        </div>
+      </div>
+      <p id="netMsg" role="status"></p>
+    </div>
+    <nav id="more" aria-label="More">
+      <span id="solo"><button id="go" type="button">Play alone</button><button id="goPractice" type="button">Practice</button></span>
+      <button id="how" type="button" aria-expanded="false" aria-controls="help">Controls</button>
+    </nav>
+    <small>Keyboard and mouse needed. Contains blood and gore. <span id="best"></span></small>
+  </div>
+  <div id="show" aria-hidden="true"><b id="showName"></b><span id="showTip"></span><i id="showWave"></i></div>
+  <div id="help" hidden>
+    <dl>
+      <dt>Move</dt><dd>W A S D</dd>
+      <dt>Look and fire</dt><dd>Mouse, left click</dd>
+      <dt>Zoom</dt><dd>Hold right click; the pulse rifle fires a big frost ball</dd>
+      <dt>Weapons</dt><dd>1 to 7. You start with the pistol and rifle; every wave brings a new one</dd>
+      <dt>Reload</dt><dd>R, then R again in the orange zone for hot bullets</dd>
+      <dt>Grenade</dt><dd>Q, and you can shoot it in the air</dd>
+      <dt>Shockwave</dt><dd>E</dd>
+      <dt>Jump</dt><dd>Space, hold it to keep hopping</dd>
+      <dt>Long jump</dt><dd>Shift; it also steadies the scope</dd>
+      <dt>Slow motion</dt><dd>T, uses focus. In co-op it makes you faster instead</dd>
+      <dt>Revive a friend</dt><dd>Stand next to them</dd>
+      <dt>Free the mouse</dt><dd>Esc. If the mouse can't be captured, hold the cursor near the left or right edge to keep turning</dd>
+    </dl>
+  </div>
+</section>
+
+<div id="lens" aria-hidden="true"></div>
+<div id="vig"></div>
+<div id="frost"></div>
+<div id="scope" hidden></div>
+<div id="hud">
+  <div id="readout" class="pin">
+    <span class="lab">Last hit</span>
+    <span id="hitName">NOTHING YET</span>
+    <span id="hitMeta">Hits show the body part and damage</span>
+  </div>
+  <div id="status" class="pin">
+    <span class="lab">Score</span>
+    <span id="score">0</span>
+    <span id="count">Get ready</span>
+    <div id="chips"></div>
+    <div id="perks"></div>
+    <div id="team"></div>
+  </div>
+  <div id="weapon" class="pin">
+    <span class="lab">Weapon</span>
+    <span id="wname">PISTOL</span>
+    <span id="tip"></span>
+    <span id="ammo">15 / 15</span>
+    <span id="extra"></span>
+    <span id="wlist"></span>
+  </div>
+  <div id="keys" class="pin">
+    <b>R</b><span>Reload, again to time it</span>
+    <b>Shift</b><span>Long jump</span>
+    <b>Q</b><span>Grenade</span>
+    <b>E</b><span>Shockwave</span>
+    <b>T</b><span>Slow motion</span>
+    <b class="prac">F</b><span class="prac">Attack or stand still</span>
+    <b class="prac">G</b><span class="prac">Add a person</span>
+    <b class="prac">V</b><span class="prac">Auto-respawn</span>
+    <b>B</b><span>Skeleton view</span>
+    <b>N</b><span>Restart</span>
+    <b>M</b><span>Sound</span>
+    <b>L</b><span>Ink look or plain</span>
+    <b>H</b><span>Hide this list</span>
+  </div>
+  <div id="vitals" class="pin">
+    <span class="lab">Health</span><div class="bar"><i id="hpFill"></i></div><span id="hpNum">100</span>
+    <span class="lab">Focus</span><div class="bar thin"><i id="fcFill"></i></div>
+  </div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="mark"></div>
+  <div id="rl" hidden><i id="rlZone"></i><b id="rlPos"></b></div>
+  <div id="pick" hidden><h2>PICK AN UPGRADE</h2><p>Press 1, 2 or 3</p><div id="cards"></div></div>
+  <div id="hint"></div>
+  <div id="chill"></div>
+  <div id="call"></div>
+  <div id="pop" aria-live="polite"></div>
+</div>
+<div id="pause" hidden>PAUSED. CLICK TO RESUME.</div>
+<section id="over" hidden aria-labelledby="overTitle">
+  <h2 id="overTitle">YOU WERE KILLED</h2>
+  <span class="lab">Score</span>
+  <strong id="overScore">0</strong>
+  <p id="overText"></p>
+  <button id="again" type="button">PLAY AGAIN</button>
+</section>
+<div id="fatal" hidden role="alert"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
