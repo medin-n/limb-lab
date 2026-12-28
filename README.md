@@ -4,7 +4,7 @@
 
 A fast first-person wave shooter, alone or in co-op with up to three friends, in an open desert arena with rooftops, catwalks,
 sniper towers and jump pads. Human raiders come through the gates with knives,
-bats and pistols. Blood sprays where you shoot them, wounded ones limp,
+bats and pistols: punks, metal rockers, bikers, clowns and more. Blood sprays where you shoot them, wounded ones limp,
 hop or crawl, and downed ones fall as ragdolls.
 
 ## Run
@@ -32,22 +32,30 @@ slow and weak and reach full speed in wave 6.
 | --- | --- | --- |
 | 1 | Raiders | Pistol and rifle |
 | 2 | Brutes: slow, a lot of health, slam the ground or throw rocks. The glowing core on their back takes triple damage | Shotgun |
-| 3 | Gunners and frost raiders | Sniper |
-| 4 | Armoured raiders | Rocket launcher |
-| 5, 10, ... | The boss, a giant brute | Crossbow (wave 5) |
-| 6 | A mix of everything | Pulse rifle |
+| 3 | Gunners and frost raiders | Sniper and machine gun |
+| 4 | Armoured raiders | Rocket launcher and saw launcher |
+| 5, 10, ... | A boss: the Giant, a huge brute | Crossbow and flamethrower (wave 5) |
+| 6, 11, ... | A boss: the Magician, who teleports | Pulse rifle (wave 6) |
+| 7 | The fight moves to the second map, the Frost Yard | |
+
+The Magician vanishes every few seconds, sooner when you hurt him, and steps out of a cloud of
+violet smoke a few metres on. The smoke rises there first, so watch for it. From a distance he throws fans
+of cards, up close he strikes with his wand.
 
 A new weapon appears in a beam of light when the wave before it is cleared, and
 waits until you pick it up. Headshots and quick chains of kills score more, and a
 voice calls out double, triple, quadruple and monster kills. The best score
 playing alone is kept in the browser.
 
+**Ctrl+A twice** on the main menu starts the waves alone with every weapon unlocked; those
+games don't count for the best score.
+
 **Practice** has every weapon, no waves, and you take no damage.
 
 ### Co-op
 
-1. One player presses **Host a game** and sends the others the code or the invite link.
-2. The others type the code and press **Join game**. Joining halfway through works too.
+1. One player presses **Host a game**, then **Copy**, and sends that link to the others. The code is already in it.
+2. The others open the link and press **Join game**. Typing the 5-letter code works too. Joining halfway through works too.
 3. The host presses **Start**.
 
 Waves grow with the number of players. When you go down, a friend can stand next to
@@ -67,16 +75,17 @@ players to each other. Some strict company or school networks block direct conne
 | Shift | Long jump the way you are moving; steadies the scope while zoomed |
 | Left click | Fire |
 | Hold right click | Zoom in (sniper and crossbow use a scope; Shift steadies it). The pulse rifle fires a big frost ball instead |
-| 1 to 7 or wheel | Pistol, rifle, shotgun, sniper, rocket launcher, crossbow, pulse rifle |
+| 1 to 9, 0 or wheel | Pistol, rifle, shotgun, sniper, rocket launcher, crossbow, pulse rifle, machine gun, saw launcher, flamethrower |
 | Q | Throw a grenade |
 | R | Reload; press again in the orange zone for a perfect reload |
 | E | Shockwave (6 second cooldown in Waves) |
 | T | Slow motion; in Waves it uses focus, which kills refill. In co-op: Rush |
 | 1 2 3 after a wave | Pick an upgrade |
+| C | Other map (practice, and waves with every weapon) |
 | N | Restart |
 | B, M, H | Skeleton view, sound, hide the key list |
 | L | Switch between the ink look and plain graphics |
-| F, G, V | Practice only: stand still, add a person, auto-respawn |
+| F, G, V, X | Practice only: stand still, add a person, auto-respawn, fight the Magician |
 
 Movement follows Half-Life: you keep your speed in the air, and strafing while you
 turn adds to it. Blue pads throw you onto the roofs, the centre deck and the
@@ -109,11 +118,18 @@ Every weapon has an effect of its own, and they combine:
 | Sniper | Leaves a vapour trail and staggers raiders the bullet only just misses |
 | Rocket launcher | Leaves burning ground, which burns you too but thaws you |
 | Crossbow | Lightning jumps from the bolt to three people nearby and stuns them |
+| Machine gun | The barrels need a moment to spin up; aiming keeps them turning. The stream of bullets holds raiders back, but you run slower |
+| Saw launcher | The blade flies flat, takes off arms (aim high) or legs (aim low), bounces off walls and can be picked up again. It hardly hurts the rest of the body |
+| Flamethrower | Short reach; sets everyone in front of it alight |
 | Pulse rifle | Frost slows a raider, then freezes them solid. Frozen raiders take triple damage and shatter |
 
 From wave 3 some gunners wear pale blue and throw frost balls you can dodge. One in
 the hands makes you fire and reload slower, one in the legs makes you run slower.
 Both thaw in about four seconds.
+
+Raiders come in ten styles with ten faces each, and in seven builds. Fat ones waddle and take more
+hits, small ones sprint and take fewer, tall ones stride. Headshots sometimes knock a hat off, which rolls
+away over the floor.
 
 Every weapon also takes limbs off in its own way:
 
@@ -125,6 +141,9 @@ Every weapon also takes limbs off in its own way:
 | Sniper | Flies off whole along the line of the bullet |
 | Rocket launcher, barrels | Whole limbs blown off, burnt and trailing fire |
 | Crossbow | Carried away and pinned to the wall; a kill pins the body |
+| Machine gun | Chewed off in pieces that spin away in a spray of blood |
+| Saw launcher | Sliced clean off, often two at once |
+| Flamethrower | Burnt to ash, with no bleeding |
 | Pulse rifle | Freezes, snaps off and melts, with no bleeding |
 | Grenade | Shrapnel shreds forearms and shins |
 
@@ -133,9 +152,8 @@ off. A sniper bullet passes through up to four people.
 
 ## Look
 
-The game is drawn like a graphic novel at sunset: ink lines around everything,
-muted concrete, printed dots in the deepest shade, and strong colour kept for
-blood, fire, ice and the jump pads, which glow. L switches it off. If the frame rate
+The game is drawn like a painted caricature at sunset: ink lines around everything, visible brush
+strokes, teal shade against amber light, and strong colour kept for blood, fire, ice and the jump pads. L switches it off. If the frame rate
 stays under 42, the game lowers its resolution in steps. Browsers without WebGL 2
 get the plain graphics.
 
@@ -186,6 +204,9 @@ The file is in this order, each part under a comment header:
 - `wavesFor`: which wave brings which weapon. `CALLS`: what the voice says after how many kills.
 - `WEAPONS`: damage, push (`J`), flinch (`fl`), pellets, hip and zoomed spread,
   zoom (`fov`), magazine, reload time, `pierce`, `shake`, and `gib` (severs a limb at once).
+- `STYLES`, `outfit`, `Bot.dress`, `Bot.faceOf`: who raiders are and what they wear. `BUILDS`: height, width,
+  speed and health of each body. `Bot.strut`: how each of them walks.
+- `Bot.trick`, `spot`, `vanish`: how often and how far the Magician teleports, and his cards.
 - `CUTS`: how each weapon's `cut` removes a limb: push, spin, blood, chunks.
 - `SHOT`: speed and look of rockets, bolts and frost balls.
 - `STOCK`: scarce ammo at the start, the maximum, and what waves and boxes add.

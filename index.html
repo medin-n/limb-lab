@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Limb Lab</title>
-<meta name="claude:search" content="Limb Lab is a first-person wave shooter set in an open desert arena with rooftops, catwalks and jump pads. Armed raiders come through the doors with knives, bats and pistols, and you hold them off with a pistol, rifle, shotgun, sniper rifle, guided rocket launcher, crossbow, pulse rifle and grenades. Every weapon takes limbs off in its own way. Hits draw blood, wounded raiders limp, hop or crawl, and downed ones fall as ragdolls. It has scoring, combos, headshots, medkits, slow motion and a practice mode. 3D browser FPS with an industrial look, orange accents and stencil lettering.">
+<meta name="claude:search" content="Limb Lab is a first-person wave shooter set in an open desert arena with rooftops, catwalks and jump pads. Armed raiders come through the doors with knives, bats and pistols, and you hold them off with a pistol, rifle, shotgun, sniper rifle, guided rocket launcher, crossbow, pulse rifle, machine gun and grenades. Every weapon takes limbs off in its own way. Hits draw blood, wounded raiders limp, hop or crawl, and downed ones fall as ragdolls. It has scoring, combos, headshots, medkits, slow motion and a practice mode. 3D browser FPS with an industrial look, orange accents and stencil lettering.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -33,10 +33,14 @@
       </div>
       <div id="coopOn" hidden>
         <span class="lab">Game code</span><strong id="code"></strong>
+        <div id="inviteRow">
+          <label class="lab" for="invite">Invite link, with the code in it</label>
+          <input id="invite" readonly spellcheck="false">
+          <button id="copy" type="button">COPY</button>
+        </div>
         <ul id="lobby"></ul>
         <div class="row">
           <button id="goCoop" type="button">START</button>
-          <button id="copy" class="alt" type="button">COPY CODE</button>
           <button id="leave" class="alt" type="button">LEAVE</button>
         </div>
       </div>
@@ -54,8 +58,9 @@
       <dt>Move</dt><dd>W A S D</dd>
       <dt>Look and fire</dt><dd>Mouse, left click</dd>
       <dt>Zoom</dt><dd>Hold right click; the pulse rifle fires a big frost ball</dd>
-      <dt>Weapons</dt><dd>1 to 7. You start with the pistol and rifle; every wave brings a new one</dd>
-      <dt>Reload</dt><dd>R, then R again in the orange zone for hot bullets</dd>
+      <dt>Weapons</dt><dd>1 to 9 and 0, or the wheel. You start with the pistol and rifle; the waves bring the rest</dd>
+      <dt>All weapons</dt><dd>Ctrl+A twice in this menu starts a game alone with every weapon</dd>
+      <dt>Reload</dt><dd>R, or by itself when the magazine is empty. Press R again in the orange zone to finish at once with hot bullets. Out of rockets, bolts or blades? Pick up an ammo box</dd>
       <dt>Grenade</dt><dd>Q, and you can shoot it in the air</dd>
       <dt>Shockwave</dt><dd>E</dd>
       <dt>Jump</dt><dd>Space, hold it to keep hopping</dd>
@@ -67,11 +72,13 @@
   </div>
 </section>
 
+<div id="fade" aria-hidden="true"></div>
 <div id="lens" aria-hidden="true"></div>
 <div id="vig"></div>
 <div id="frost"></div>
 <div id="scope" hidden></div>
 <div id="hud">
+  <div id="boss" hidden><span id="bossName"></span><div><i id="bossHp"></i></div></div>
   <div id="readout" class="pin">
     <span class="lab">Last hit</span>
     <span id="hitName">NOTHING YET</span>
@@ -99,8 +106,10 @@
     <b>Q</b><span>Grenade</span>
     <b>E</b><span>Shockwave</span>
     <b>T</b><span>Slow motion</span>
+    <b class="both">C</b><span class="both">Other map</span>
     <b class="prac">F</b><span class="prac">Attack or stand still</span>
     <b class="prac">G</b><span class="prac">Add a person</span>
+    <b class="prac">X</b><span class="prac">Fight the Magician</span>
     <b class="prac">V</b><span class="prac">Auto-respawn</span>
     <b>B</b><span>Skeleton view</span>
     <b>N</b><span>Restart</span>
@@ -114,6 +123,7 @@
   </div>
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="mark"></div>
+  <div id="low"></div>
   <div id="rl" hidden><i id="rlZone"></i><b id="rlPos"></b></div>
   <div id="pick" hidden><h2>PICK AN UPGRADE</h2><p>Press 1, 2 or 3</p><div id="cards"></div></div>
   <div id="hint"></div>
