@@ -584,7 +584,7 @@ class Bot {
   constructor(x, z, yaw, kind, tough, spd = 1, hue = 0) {
     const big = this.big = kind === 'brute' || kind === 'boss', ally = kind === 'ally'; this.boss = kind === 'boss'; this.k = this.boss ? 1.85 : big ? 1.4 : 1; this.spd = spd; this.by = 0;
     this.alive = true; this.frost = kind === 'frost'; this.kind = this.frost ? 'gunner' : kind || 'melee'; const heavy = this.kind === 'heavy';
-    this.cold = this.frozen = this.burn = this.slam = 0;
+    this.cold = this.frozen = this.burn = this.slam = this.tiny = this.tinyT = 0;
     const mage = this.mage = kind === 'mage'; this.tank = big || mage; this.bl = null; this.blT = 2.5; this.sum = 0; this.trickT = 2; this.wind = 0;
     const was = Math.random, look = mage ? 4 : seedNow % 1000 % LOOKS; if (!ally) Math.random = dice(look * 7919 + 5);   // clothes and face depend on the look alone, everything else on the seed
     const style = big || ally || this.frost ? '' : mage ? 'mage' : STYLES[look % STYLES.length], O = outfit(style || 'lumberjack'); this.style = style;
@@ -745,6 +745,7 @@ class Bot {
 
   update(dt) {
     const dt0 = dt;
+    if (this.tiny > 0 && !this.bl && this.small(dt)) return;
     if (this.frozen > 0) {   // a statue until it thaws or breaks
       this.frozen -= dt; this.rise(dt); this.root.position.y = this.drawY;
       if (Math.random() < dt * 5) smoke(this.jp(pick(['hd', 'shL', 'shR', 'knL'])), 0.35, 0.9, 0xcfefff);
@@ -892,14 +893,14 @@ class Bot {
         } else P.tP += u < 0.42 ? -0.12 : 0.35;
         if (!this.atkHit && u > 0.5) {
           this.atkHit = true;
-          if (dist < reach + 0.25 && !reacting && level) hurtMark(player, (crawl || !q ? 6 : this.mage ? 26 : this.kind === 'heavy' ? 24 : this.bat ? 15 : 12) * (0.4 + 0.6 * k0), this.pos); else sfx.swing();
+          if (dist < reach + 0.25 && !reacting && level) hurtMark(player, (crawl || !q ? 6 : this.mage ? 26 : this.kind === 'heavy' ? 24 : this.bat ? 15 : 12) * (1 - 0.75 * this.tiny) * (0.4 + 0.6 * k0), this.pos); else sfx.swing();
         }
         if (u > 0.85) { this.atk = 0; this.cool = rnd(0.35, 0.9); }
       }
     }
     // Shot-up arms hang loose.
     if (!crawl) for (const q of ['L', 'R']) if (!this.armOk(q)) { P['sh' + q] = 0.1 * Math.sin(this.phase + 0.6) - P.tP * 0.3; P['el' + q] = 0.12; P['sa' + q] = 0.04; }
-    v *= this.pace;
+    v *= this.pace * (1 - 0.4 * this.tiny);
     if (this.stagger > 0) v *= 0.1;
     if (this.big && this.atk > 0) v = 0;
     const light = this.big ? 0.22 : this.mage ? 0.35 : 1;   // how much a push moves them
@@ -1323,6 +1324,7 @@ class Bot {
   }
 
   onHit(ref, point, dir, w) {
+    if (this.tiny > 0) w = Object.assign({}, w, { dmg: w.dmg * (1 + this.tiny) });
     if (this.frozen > 0) w = Object.assign({}, w, { dmg: w.dmg * (this.tank ? 2 : 3) });   // ice is brittle
     this.by = credit; tellAll(['bl', this.id, ref.name, pack(point), pack(dir), Math.round(w.blood || 0)], credit);
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
@@ -1332,25 +1334,46 @@ class Bot {
     this.kb.x += dir.x * w.J * 0.16; this.kb.z += dir.z * w.J * 0.16;
     this.sum += w.dmg * (ref.name === 'head' ? HEAD_MULT : 1); if (!this.tank) this.stagger = Math.min(0.6, this.stagger + 0.14);
     const head = ref.name === 'head', limb = !head && ref.name !== 'torso', T0 = this.segs.torso;
-    if (head && ref.hat && ref.hatTry !== frameNo) { ref.hatTry = frameNo; if (Math.random() < 0.6) { tellAll(['hat', this.id, pack(dir)]); throwHat(ref, dir, w.J); } }
+    if (head && ref.hat && ref.hatTry !== frameNo) { ref.hatTry = frameNo; if (Math.random() < (ref.hp <= w.dmg * HEAD_MULT ? 0.25 : 0.6)) { tellAll(['hat', this.id, pack(dir)]); throwHat(ref, dir, w.J); } }
     const saw = w.cut === 'slice'; ref.hp -= w.dmg * (head ? HEAD_MULT : limb && saw ? 1.6 : 1); stain(ref);   // the saw is for limbs, it hardly hurts the rest
     this.leak = Math.max(this.leak, 5);
     if (limb) { T0.hp -= w.dmg * (saw ? 0.06 : 0.3); stain(T0); }
-    if (head && ref.hp <= 0) { this.die(point, dir, w.J, true); return [false, true]; }
+    if (head && ref.hp <= 0) { this.die(point, dir, w.J, true, w.cut); return [false, true]; }
     if (limb && ref.hp <= 0) {
       if (canTear(ref, w)) { this.sever(ref.name, dir, w.J, w.cut); if (T0.hp <= 0) { this.die(point, dir, w.J); return [true, true]; } return [true, false]; }
       if (!ref.broken) { ref.broken = true; this.cripple(ref.name); }
     }
-    if (T0.hp <= 0) { this.die(point, dir, w.J); return [false, true]; }
+    if (T0.hp <= 0) { this.die(point, dir, w.J, false, w.cut === 'volt' ? 'volt' : undefined); return [false, true]; }
     if (Math.random() < 0.5) sfx.grunt(this.pitch);
     return [false, false];
   }
 
-  // A push from something other than a bullet. hp: damage, k: push, stagger: seconds off balance, vp and vr: flinch, J: push of the body if it kills.
+  // Shrink ray: they get smaller, weaker and slower, and can be stepped on. It wears off.
+  shrink(a) {
+    if (!this.alive || this.bl) return; const was = this.tiny;
+    this.by = credit; this.tinyT = 6; this.tiny = Math.min(1, was + a * (this.tank ? 0.3 : this.kind === 'heavy' ? 0.7 : 1)); this.size();
+    if (was < 1 && this.tiny >= 1) { sfx.squeak(); burst(this.jp('hd'), 20, UP, 2, 1, 0x9dff5a); if (!this.tank && credit === net.id) pop('TINY. RUN IT OVER', 0.9); }
+  }
+  size() { this.k0 = this.k0 || this.k; this.pitch0 = this.pitch0 || this.pitch; this.k = this.k0 * lerp(1, this.tank ? 0.6 : 0.36, this.tiny); this.pitch = this.pitch0 * (1 + this.tiny); this.root.scale.setScalar(this.k); }
+  small(dt) {   // true once somebody has stepped on them
+    this.tinyT -= dt; if (this.tinyT <= 0) { this.tiny = Math.max(0, this.tiny - dt * 0.8); this.size(); }
+    if (this.tiny < 0.8 || this.tank || this.enter) return false;
+    const m = marks().find(m => !m.dead && Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z) < 0.6 && Math.abs(m.pos.y - this.pos.y) < 0.9); if (!m) return false;
+    as(m === player ? net.id : m.id, () => { this.by = credit; this.die(this.pos.clone(), UP, 1, false, 'squash'); }); return true;
+  }
+  // Harpoon: flies in an arc and lands in front of whoever pulls.
+  yank(q) {
+    if (!this.alive || this.tank || this.enter || this.frozen > 0) return;
+    const dx = q.x - this.pos.x, dz = q.z - this.pos.z, d = Math.hypot(dx, dz) || 1, l = Math.max(0, d - 1.7), t = clamp(l / 17, 0.2, 1);
+    this.by = credit; this.fly = { x: dx / d * l / t, z: dz / d * l / t }; this.vy = JUMP_G * t / 2 + (q.y - this.pos.y) / t; this.ground = false; this.stagger = t + 1.2; this.atk = this.aimT = 0; this.kb.set(0, 0, 0); this.fl.vp += 4;
+  }
+
+  // A push from something other than a bullet. hp: damage, k: push, stagger: seconds off balance, vp and vr: flinch, up: thrown into the air, J: push of the body if it kills.
   jolt(o) {
     this.by = credit; const T0 = this.segs.torso;
     if (o.k) { this.kb.x += o.k[0]; this.kb.z += o.k[1]; }
     if (o.stagger) { this.stagger = Math.max(this.stagger, o.stagger); if (!this.tank) this.atk = this.aimT = 0; }
+    if (o.up && !this.tank && !this.enter && this.frozen <= 0) { this.vy = o.up; this.ground = false; this.fly = { x: o.k ? o.k[0] * 0.5 : 0, z: o.k ? o.k[1] * 0.5 : 0 }; }
     this.fl.vp += o.vp || 0; this.fl.vr += o.vr || 0;
     if (o.hp) { T0.hp -= o.hp; stain(T0); if (T0.hp <= 0) this.die(this.jp('hd'), new V3(o.d[0], o.d[1], o.d[2]), o.J || 2); }
   }
@@ -1381,14 +1404,17 @@ class Bot {
     return B;
   }
 
+  // head: killed by a head shot; 2 when it takes the head off, which the host decides for everyone.
   die(point, dir, J, head, cut) {
     if (!this.alive) return;
+    if (head && !guest() && Math.random() < (cut === 'drop' || cut === 'shred' ? 0.75 : 1)) head = 2;
     this.whole(); if (this.mage) this.cloud(this.pos, 8);
     this.alive = false; const ice = this.frozen > 0 || (this.cold > 0.6 && cut === 'ice');
-    tellAll(['die', this.id, pack(point), pack(dir), +J.toFixed(1), head ? 1 : 0, cut || '', this.by, ice ? 1 : 0, this.burn > 0 ? 1 : 0]);
+    tellAll(['die', this.id, pack(point), pack(dir), +J.toFixed(1), +head || 0, cut || '', this.by, ice ? 1 : 0, this.burn > 0 ? 1 : 0]);
     if (this.glow) this.glow.visible = false;
     if (Math.random() < 0.7) for (const l of this.lids) l.visible = true;
-    if (ice) sfx.shatter(); else if (head) sfx.sever(); else sfx.scream(this.pitch * 0.85);
+    this.squashed = cut === 'squash';
+    if (ice) sfx.shatter(); else if (this.squashed) sfx.squish(); else if (head) sfx.sever(); else sfx.scream(this.pitch * 0.85);
     const hs = this.segs.head; if (!head && hs.on && hs.hat && J > 5 && Math.random() < 0.5) { this.root.updateMatrixWorld(true); throwHat(hs, dir, J); }   // a blast takes hats along
     const refs = Object.values(this.segs).filter(s => s.on), v = this.vel.clone();
     this.root.updateMatrixWorld(true);
@@ -1397,7 +1423,12 @@ class Bot {
     if (ice) {   // falls to pieces
       const at = B.pts[0].p.clone(); for (const n of ['faL', 'faR', 'uaL', 'uaR', 'snL', 'snR', 'thL', 'thR', 'head']) detach(B, n, dir, Math.max(3, J), 'ice');
       iceBody(B); throwIce(at, dir, 26, 4.5); burst(at, 40, UP, 3.5, 1.4, 0xd8f6ff); for (let i = 0; i < 5; i++) smoke(at, 0.8, 1, 0xd8f2ff);
-    } else if (cut === 'char') { blacken(B); B.fx = { kind: 'fire', t: 1.8 }; }
+    } else if (cut === 'squash') {   // nothing left but a stain
+      const at = this.pos.clone(); removeBody(B); lastTorn = null; at.y += 0.05; throwGibs(at, UP, 9, 3); spray(at, UP, 60, 2.6, 1.4); for (let i = 0; i < 4; i++) splat(at.x + rnd(-0.3, 0.3), this.pos.y, at.z + rnd(-0.3, 0.3), 'y', rnd(0.3, 0.7));
+    } else {
+      if (cut === 'char') { blacken(B); B.fx = { kind: 'fire', t: 1.8 }; } else if (cut === 'volt') B.fx = { kind: 'volt', t: 2.6 };
+      if (head === 2 && hs.on) { hs.on = false; detach(B, 'head', _d.copy(dir).setY(dir.y + 0.5).normalize().clone(), clamp(J, 3, 9), cut); sfx.sever(); }
+    }
     scene.remove(this.root);
     const i = bots.indexOf(this); if (i >= 0) bots.splice(i, 1);
     stats.down++; respawnT = 0; onKill(this, !!head);
@@ -1633,7 +1664,7 @@ function detach(B, name, dir, J, cut) {
 function bodyHit(B, ref, point, dir, w) {
   impulse(B, point, dir, w.J, 0.28); if (ref.hat && Math.random() < 0.5) throwHat(ref, dir, w.J);
   ref.hp -= w.dmg; stain(ref);
-  if (ref.name !== 'torso' && ref.name !== 'head' && canTear(ref, w) && !ref.cut) {
+  if (ref.name !== 'torso' && canTear(ref, w) && !ref.cut) {
     if (detach(B, ref.name, dir, w.J, w.cut)) { if (w.cut !== 'ice') sfx.sever(); return true; }
   }
   return false;
@@ -1665,7 +1696,7 @@ const STUMP = { fa: [0, -D.ua, 0, 0, -1, 0, 0.043], sn: [0, -D.th, 0, 0, -1, 0, 
 function addStump(host, name, C) {
   const k = name.slice(0, 2), d = STUMP[k], sx = name[2] === 'R' ? -1 : 1;
   const wide = k === 'ua' && host.userData.wide || 1;
-  const cap = new T.Mesh(geoCyl, C.bleed ? stumpMat : C.ash ? ashMat : iceMat);
+  const cap = new T.Mesh(geoCyl, C.bleed ? stumpMat : C.ash || C.black ? ashMat : iceMat);
   cap.scale.set(d[6], 0.03, d[6]); cap.position.set(d[0] * sx * wide, d[1], d[2]);
   if (k === 'ua') cap.rotation.z = Math.PI / 2;
   host.add(cap);
@@ -1673,7 +1704,7 @@ function addStump(host, name, C) {
   if (C.bleed) emitters.push({ host, pos, dir, t: 6, acc: 0 });
   host.updateWorldMatrix(true, false);
   const wp = host.localToWorld(pos.clone()), wd = dir.clone().transformDirection(host.matrixWorld);
-  if (!C.blood) { burst(wp, 30, wd, 2.2, 0.9, C.ash ? 0xff8a30 : 0x6fe4ff); smoke(wp, 0.3, 0.8, C.ash ? 0x3a3634 : 0x9fb8c0); return; }   // burned shut: no blood
+  if (!C.blood) { burst(wp, 30, wd, 2.2, 0.9, C.ash ? 0xff8a30 : 0x6fe4ff); smoke(wp, 0.3, 0.8, C.ash || C.black ? 0x3a3634 : 0x9fb8c0); return; }   // burned shut: no blood
   spray(wp, wd, Math.round(90 * C.blood), 4.2, 0.7); spray(wp, UP, Math.round(30 * C.blood), 3.4, 0.6); mist(wp, 0.9 * C.blood); mist(wp, 0.6, wd); mist(wp, 0.5);
 }
 // Bullet hole that stays on the body part.
@@ -1901,9 +1932,9 @@ function tracer(a, b, hex = 0xffd9a0, dur = 0.07, wide = 0.014) {
   m.userData.t = m.userData.dur = dur; m.visible = true;
 }
 // A jagged flash of lightning between two points.
-function zap(a, b) {
+function zap(a, b, dur = 0.2) {
   const n = Math.max(3, Math.round(a.distanceTo(b) * 1.6)); let p = a.clone();
-  for (let i = 1; i <= n; i++) { const q = a.clone().lerp(b, i / n); if (i < n) q.add(_a.set(rnd(-0.22, 0.22), rnd(-0.22, 0.22), rnd(-0.22, 0.22))); tracer(p, q, i % 2 ? 0xbfd8ff : 0x7aa8ff, 0.2, 0.022); p = q; }
+  for (let i = 1; i <= n; i++) { const q = a.clone().lerp(b, i / n); if (i < n) q.add(_a.set(rnd(-0.22, 0.22), rnd(-0.22, 0.22), rnd(-0.22, 0.22))); tracer(p, q, i % 2 ? 0xbfd8ff : 0x7aa8ff, dur, 0.022); p = q; }
 }
 
 const ring = new T.Mesh(new T.RingGeometry(0.86, 1, 48), new T.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
@@ -1927,6 +1958,8 @@ const CUTS = {
   slice: { text: 'Sliced clean off', J: 0.7, r: 0.25, blood: 1.5, bleed: true, spin: 4, trail: 'blood' },              // saw launcher
   ash: { text: 'Burned to ash', J: 0.2, r: 0.3, blood: 0, bleed: false, ash: true, split: true },                      // flamethrower
   ice: { text: 'Snapped off frozen', J: 0.5, r: 0.7, blood: 0, bleed: false, ice: true, split: true, spin: 3 },             // pulse rifle and anything frozen
+  smash: { text: 'Smashed to pulp', J: 1.6, r: 1.2, blood: 1.9, bleed: true, shatter: true, gibs: 14, spin: 7 },       // hammer
+  volt: { text: 'Fried off', J: 0.7, r: 0.9, blood: 0, bleed: false, black: true, spin: 5, trail: 'volt' },            // lightning gun
   frag: { text: 'Shredded', J: 0.9, r: 2, blood: 1.5, bleed: true, gibs: 3, spin: 9, trail: 'blood' },                 // grenade
 };
 let lastTorn = null;   // newest loose limb or ragdoll, so a crossbow bolt can carry it off
@@ -1950,6 +1983,7 @@ function tear(chain, src, seg, name, dir, J, cut) {
   const groups = C.shatter ? chain.slice(1).map(c => [c]) : C.split ? chain.map(c => [c]) : [chain];
   const out = groups.map(g => createBody(g, src));
   if (C.shatter) {
+    if (seg.hat) throwHat(seg, dir, J);
     seg.vis.traverse(o => { if (o.isMesh) parts.delete(o); });
     if (seg.vis.parent) seg.vis.parent.remove(seg.vis);
     seg.mat.dispose();
@@ -1962,7 +1996,7 @@ function tear(chain, src, seg, name, dir, J, cut) {
   for (const B of out) {
     kick(B, dir, J * C.J, C.r);
     if (C.spin) spinBody(B, C.spin);
-    if (C.trail) B.fx = { kind: C.trail, t: C.trail === 'fire' ? 1.6 : 0.8 };
+    if (C.trail) B.fx = { kind: C.trail, t: C.trail === 'fire' ? 1.6 : C.trail === 'volt' ? 2.2 : 0.8 };
     if (C.black) blacken(B);
     if (C.g !== undefined) B.g = C.g;
     if (C.ice) iceBody(B);
@@ -2004,6 +2038,7 @@ function updateBodyFx(dt) {
     if (B.fx && dt > 0) {
       const p = B.pts[0].p;
       if (B.fx.kind === 'fire') { if (Math.random() < 0.6) smoke(p, 0.32, 0.8, 0x3a3634); burst(p, 2, UP, 1, 0.8, 0xff8a30); }
+      else if (B.fx.kind === 'volt') { if (Math.random() < 0.5) burst(p, 2, UP, 1.6, 1.2, 0xa8c8ff); if (Math.random() < dt * 9) spinBody(B, rnd(2, 4.5)); wake(B); }   // still twitching
       else spray(p, UP, 3, 0.9, 0.9);
       B.fx.t -= dt; if (B.fx.t <= 0) B.fx = null;
     }
@@ -2192,6 +2227,9 @@ const sfx = (() => {
     shot: safe(i => {
       if (i === 8) { tone('sawtooth', 1500, 420, 0.3, 0.2); nz(0.1, 3000, 1.5, 0.7, 'bandpass'); tone('sine', 160, 60, 0.14, 0.7); return; }
       if (i === 9) { flameOn(0.55); return; }
+      if (i === 11) { nz(0.12, 1400, 0.8, 0.8, 'bandpass'); tone('triangle', 420, 90, 0.16, 0.7); nz(0.35, 3200, 4, 0.25, 'bandpass'); return; }
+      if (i === 12) { tone('sine', rnd(1500, 1650), 520, 0.1, 0.22); tone('triangle', 330, 240, 0.1, 0.16); return; }
+      if (i === 13) { nz(0.09, rnd(3000, 5200), 1.2, 0.5, 'bandpass'); tone('sawtooth', rnd(85, 125), 70, 0.09, 0.3); return; }
       if (i === 7) { nz(0.09, 2300, 0.7, 0.75); tone('square', 115, 48, 0.07, 0.3); return; }
       if (i === 0) { nz(0.14, 2600, 0.6, 0.7); tone('triangle', 220, 60, 0.1, 0.5); }
       else if (i === 1) { nz(0.1, 3400, 0.6, 0.5); tone('square', 170, 70, 0.07, 0.22); }
@@ -2201,6 +2239,9 @@ const sfx = (() => {
       else if (i === 5) { tone('triangle', 260, 70, 0.16, 0.7); nz(0.07, 2200, 1.5, 0.7, 'bandpass'); }
       else { tone('sine', rnd(1150, 1350), 420, 0.1, 0.28); nz(0.07, 5200, 1.2, 0.35, 'bandpass'); tone('sine', 190, 60, 0.09, 0.5); }
     }),
+    smash: safe(() => { tone('sine', 150, 34, 0.3, 1.1); nz(0.16, 520, 0.8, 1); nz(0.06, 2600, 1.2, 0.5, 'bandpass'); tone('square', 310, 190, 0.07, 0.14); }),
+    squish: safe(() => { nz(0.2, 480, 2.4, 1, 'bandpass'); nz(0.12, 1500, 2, 0.5, 'bandpass'); tone('sine', 420, 70, 0.16, 0.5); }),
+    squeak: safe(() => { tone('sine', 900, 2100, 0.14, 0.3); tone('sine', 1900, 1500, 0.2, 0.12); }),
     hit: safe(() => { if (real < hitMute) return; hitMute = real + 0.04; nz(0.09, rnd(500, 800), 1.4, 0.75, 'bandpass'); tone('sine', rnd(150, 190), 60, 0.08, 0.4); }),
     head: safe(() => { tone('triangle', 1500, 900, 0.09, 0.3); nz(0.12, 700, 1, 0.8, 'bandpass'); }),
     sever: safe(() => { nz(0.26, 620, 1.6, 0.9, 'bandpass'); nz(0.1, 2400, 1, 0.25, 'bandpass'); tone('sine', 140, 45, 0.2, 0.4); }),
@@ -2234,8 +2275,9 @@ const sfx = (() => {
 /* ---------- weapons ---------- */
 // tip: shown under the weapon's name. chill: how much of a freeze one hit is worth.
 // spread: from the hip, ads: zoomed in. fov: zoomed field of view. gib: strong enough to take a limb off.
-// cut: how it takes limbs off (see CUTS). shot: fires something that flies (see SHOT). stock: scarce ammo it loads from. alt: right click fires instead of zooming. spray: a cone of fire.
+// cut: how it takes limbs off (see CUTS). shot: fires something that flies (see SHOT). stock: scarce ammo it loads from. alt: right click fires instead of zooming. spray: a cone of fire. melee: swung. arc: lightning. shrink: how much smaller one hit makes them.
 // pierce: how many people one bullet can pass through. sight: height of the sights above the gun's origin.
+const BASE_FOV = 82, HAMMER = 10;
 const WEAPONS = [
   { name: 'Pistol', tip: 'Headshots ricochet to the next raider', dmg: 34, J: 4.2, fl: 3, pellets: 1, spread: 0.008, ads: 0.001, fov: 54, delay: 0.16, auto: false, kick: 0.03, back: 0.05, mag: 15, reload: 0.9, shake: 0.18, pierce: 1, blood: 9, sight: 0.056, cut: 'drop' },
   { name: 'Rifle', tip: 'Hold fire: a hot barrel sets raiders alight', dmg: 20, J: 3, fl: 1.8, pellets: 1, spread: 0.018, ads: 0.004, fov: 42, delay: 0.095, auto: true, kick: 0.014, back: 0.03, mag: 36, reload: 1.4, shake: 0.12, pierce: 1, blood: 7, sight: 0.072, cut: 'shred' },
@@ -2247,12 +2289,16 @@ const WEAPONS = [
   { name: 'Machine gun', tip: 'Barrels spin up, then nothing gets near you. Heavy to carry', dmg: 21, J: 3.4, fl: 2.2, pellets: 1, spread: 0.03, ads: 0.016, fov: 62, delay: 0.05, auto: true, kick: 0.008, back: 0.035, mag: 150, reload: 4.2, shake: 0.16, pierce: 2, blood: 8, gib: true, sight: 0.1, cut: 'saw' },
   { name: 'Saw launcher', tip: 'Takes off arms and legs. Aim high or low. Collect the blades again', dmg: 115, J: 5, fl: 3, pellets: 1, spread: 0.004, ads: 0, fov: 56, delay: 0.95, auto: false, kick: 0.05, back: 0.1, mag: 3, reload: 2, shake: 0.35, pierce: 1, blood: 16, gib: true, sight: 0.1, cut: 'slice', shot: 'blade', stock: 'blade' },
   { name: 'Flamethrower', tip: 'Short reach. Everyone in the flames burns, and fire spreads', dmg: 11, J: 0.5, fl: 0.3, pellets: 1, spread: 0, ads: 0, fov: 70, delay: 0.08, auto: true, kick: 0.002, back: 0.012, mag: 120, reload: 2.2, shake: 0.06, pierce: 1, blood: 0, gib: true, sight: 0.1, cut: 'ash', spray: true },
+  { name: 'Hammer', tip: 'Never runs out. Jump and swing to slam the ground', dmg: 120, J: 13, fl: 5, pellets: 1, spread: 0, ads: 0, fov: BASE_FOV, delay: 0.7, auto: true, kick: 0, back: 0, mag: 1, reload: 0.1, shake: 0, pierce: 1, blood: 22, gib: true, sight: 0.14, cut: 'smash', melee: true },
+  { name: 'Harpoon gun', tip: 'Reels people in. Stuck in a wall, it pulls you there', dmg: 45, J: 2, fl: 3, pellets: 1, spread: 0.002, ads: 0, fov: 50, delay: 0.5, auto: false, kick: 0.04, back: 0.09, mag: 1, reload: 0.9, shake: 0.25, pierce: 1, blood: 14, sight: 0.09, cut: 'drop', shot: 'spear' },
+  { name: 'Shrink ray', tip: 'Shrink them, then run over them', dmg: 3, J: 0.2, fl: 0.2, pellets: 1, spread: 0, ads: 0, fov: 60, delay: 0.09, auto: true, kick: 0.002, back: 0.012, mag: 45, reload: 1.8, shake: 0.05, pierce: 1, blood: 0, sight: 0.1, cut: 'drop', shrink: 0.1, tint: 0x9dff5a },
+  { name: 'Lightning gun', tip: 'Hold it on someone and it jumps to everyone near', dmg: 11, J: 0.4, fl: 1, pellets: 1, spread: 0, ads: 0, fov: 64, delay: 0.07, auto: true, kick: 0.003, back: 0.015, mag: 70, reload: 2.1, shake: 0.08, pierce: 1, blood: 0, gib: true, sight: 0.1, cut: 'volt', arc: true, tint: 0x9fc4ff },
 ];
-const BASE_FOV = 82, ammo = WEAPONS.map(w => w.mag), hotMag = WEAPONS.map(() => false);   // hotMag: magazine loaded with a perfect reload
+const ammo = WEAPONS.map(w => w.mag), hotMag = WEAPONS.map(() => false);   // hotMag: magazine loaded with a perfect reload
 const lvl = k => G.perks[k] || 0;
-// Waves start with the pistol and the rifle. The waves after that bring the rest, which have to be picked up. ARRIVES: the wave each gun comes with.
-const ARRIVES = [1, 1, 2, 3, 4, 5, 6, 3, 4, 5], LAST_GUN = Math.max(...ARRIVES);
-const owned = WEAPONS.map((_, i) => i < 2), wavesFor = i => ARRIVES[i], has = i => owned[i] || S.mode === 'practice';
+// Waves start with the pistol, the rifle and the hammer. The waves after that bring the rest, which have to be picked up. ARRIVES: the wave each gun comes with.
+const ARRIVES = [1, 1, 2, 3, 4, 5, 6, 3, 4, 5, 1, 2, 5, 6], LAST_GUN = Math.max(...ARRIVES);
+const owned = WEAPONS.map((_, i) => ARRIVES[i] === 1), wavesFor = i => ARRIVES[i], has = i => owned[i] || S.mode === 'practice';
 const usable = k => k === 'nade' || WEAPONS.some((w, i) => has(i) && (w.stock === k || w.alt === k));
 const magOf = i => Math.round(WEAPONS[i].mag * (1 + 0.4 * lvl('mag')));
 // Timed reload: press R again inside this part of the bar. A miss jams the gun for a moment.
@@ -2284,6 +2330,8 @@ const teethGeo = (() => { const p = new T.Shape(), st = 6.2832 / TEETH, at = (r,
 function bladeMesh(r, rim) {
   const g = new T.Group(), hub = new T.Mesh(geoCyl, gMetal); hub.scale.set(0.24, 0.12, 0.24); g.add(new T.Mesh(plateGeo, gBlade), new T.Mesh(teethGeo, rim), hub); g.scale.setScalar(r); return g;
 }
+// The harpoon, pointing along +Z.
+const spearMesh = l => { const g = new T.Group(), bar = new T.Mesh(geoCyl, gSteel), tip = new T.Mesh(geoCone, gHi); bar.scale.set(0.011, l, 0.011); bar.rotation.x = tip.rotation.x = Math.PI / 2; tip.scale.set(0.032, 0.12, 0.032); tip.position.z = l / 2 + 0.05; g.add(bar, tip); for (const x of [-1, 1]) { const b = gp(g, 0.01, 0.01, 0.09, gHi, x * 0.03, 0, l / 2 - 0.01); b.rotation.y = -x * 0.6; } return g; };
 const guns = [
   mkGun(g => { gp(g, 0.042, 0.052, 0.22, gMetal, 0, 0.012, -0.1); gp(g, 0.036, 0.03, 0.15, gSteel, 0, -0.028, -0.08); gp(g, 0.04, 0.12, 0.055, gGrip, 0, -0.085, 0, -0.22); gp(g, 0.012, 0.012, 0.012, gHi, 0, 0.044, -0.2); gp(g, 0.02, 0.012, 0.012, gSteel, 0, 0.044, -0.005); }, -0.22),
   mkGun(g => {
@@ -2351,6 +2399,30 @@ const guns = [
     tube(0.045, 0.26, gHi, -0.075, -0.03, 0); tube(0.045, 0.26, gHi, 0.075, -0.03, 0); for (const x of [-0.075, 0.075]) tube(0.047, 0.02, gSteel, x, -0.03, -0.08);
     tube(0.02, 0.4, gSteel, 0, 0.005, -0.3); tube(0.034, 0.1, gMetal, 0, 0.005, -0.5); tube(0.009, 0.36, gSteel, 0, -0.04, -0.34); tube(0.012, 0.03, new T.MeshBasicMaterial({ color: 0xff9a3c }), 0, -0.034, -0.53);
   }, -0.58),
+  mkGun(g => {   // hammer: 'arm' turns around the hands
+    const arm = new T.Group(); arm.position.set(0, -0.14, 0.04); arm.rotation.x = -0.25; g.add(arm); g.userData.arm = arm;
+    const h = new T.Mesh(geoCyl, gSand); h.scale.set(0.017, 0.62, 0.017); h.position.y = 0.2; arm.add(h); for (const y of [-0.06, 0.06]) { const w = new T.Mesh(geoCyl, gGrip); w.scale.set(0.022, 0.09, 0.022); w.position.y = y; arm.add(w); }
+    gp(arm, 0.11, 0.12, 0.2, gMetal, 0, 0.5, 0); for (const z of [-0.125, 0.125]) gp(arm, 0.135, 0.145, 0.06, gSteel, 0, 0.5, z); for (const z of [-0.07, 0.07]) gp(arm, 0.116, 0.126, 0.022, gHi, 0, 0.5, z); gp(arm, 0.05, 0.03, 0.05, gHi, 0, 0.575, 0);
+  }, -0.6),
+  mkGun(g => {   // harpoon gun: a rope drum and the spear in front
+    const tube = (r, l, m, y, z) => { const b = new T.Mesh(geoCyl, m); b.scale.set(r, l, r); b.rotation.x = Math.PI / 2; b.position.set(0, y, z); g.add(b); return b; };
+    gp(g, 0.06, 0.07, 0.3, gMetal, 0, 0, -0.02); gp(g, 0.05, 0.08, 0.14, gSand, 0, -0.02, 0.17); gp(g, 0.036, 0.1, 0.045, gGrip, 0, -0.085, 0.06, -0.3); gp(g, 0.036, 0.07, 0.05, gGrip, 0, -0.06, -0.22);
+    tube(0.03, 0.34, gSteel, 0.01, -0.3); tube(0.038, 0.04, gHi, 0.01, -0.45);
+    const d = new T.Mesh(geoCyl, gSand); d.scale.set(0.06, 0.07, 0.06); d.rotation.z = Math.PI / 2; d.position.set(0, -0.075, -0.09); g.add(d); for (const x of [-0.04, 0.04]) { const c = new T.Mesh(geoCyl, gHi); c.scale.set(0.07, 0.01, 0.07); c.rotation.z = Math.PI / 2; c.position.set(x, -0.075, -0.09); g.add(c); }
+    const load = new T.Group(); load.position.set(0, 0.01, -0.56); load.add(spearMesh(0.6)); load.children[0].rotation.y = Math.PI; g.add(load); g.userData.load = load;
+  }, -0.62),
+  mkGun(g => {   // shrink ray: three rings around a green tube, each smaller than the last
+    const tube = (r, l, m, x, y, z) => { const b = new T.Mesh(geoCyl, m); b.scale.set(r, l, r); b.rotation.x = Math.PI / 2; b.position.set(x, y, z); g.add(b); return b; }, glow = new T.MeshBasicMaterial({ color: 0x9dff5a });
+    gp(g, 0.07, 0.085, 0.24, gSand, 0, 0, 0.02); gp(g, 0.05, 0.02, 0.18, gHi, 0, 0.05, 0.02); gp(g, 0.036, 0.1, 0.045, gGrip, 0, -0.085, 0.07, -0.3); gp(g, 0.034, 0.06, 0.05, gGrip, 0, -0.06, -0.14);
+    tube(0.016, 0.42, glow, 0, 0.005, -0.3); for (let i = 0; i < 3; i++) tube(0.07 - i * 0.017, 0.028, gMetal, 0, 0.005, -0.18 - i * 0.12); tube(0.026, 0.05, gHi, 0, 0.005, -0.52);
+    const c = new T.Mesh(geoSph, glow); c.scale.setScalar(0.045); c.position.set(0, 0.075, 0.08); g.add(c);
+  }, -0.56),
+  mkGun(g => {   // lightning gun: coils, and two prongs the spark jumps from
+    const tube = (r, l, m, y, z) => { const b = new T.Mesh(geoCyl, m); b.scale.set(r, l, r); b.rotation.x = Math.PI / 2; b.position.set(0, y, z); g.add(b); return b; }, glow = new T.MeshBasicMaterial({ color: 0x9fc4ff });
+    gp(g, 0.08, 0.09, 0.26, gMetal, 0, 0, 0); gp(g, 0.084, 0.02, 0.2, glow, 0, 0.018, 0); gp(g, 0.036, 0.1, 0.045, gGrip, 0, -0.09, 0.06, -0.3); gp(g, 0.05, 0.05, 0.12, gGrip, 0, -0.055, -0.2);
+    tube(0.022, 0.32, gSteel, 0.005, -0.28); for (let i = 0; i < 5; i++) tube(0.043, 0.02, gHi, 0.005, -0.17 - i * 0.05);
+    for (const x of [-1, 1]) { const p = gp(g, 0.014, 0.022, 0.16, gSteel, x * 0.036, 0.005, -0.5); p.rotation.y = x * 0.16; } const c = new T.Mesh(geoSph, glow); c.scale.setScalar(0.03); c.position.set(0, 0.005, -0.47); g.add(c);
+  }, -0.58),
 ];
 const flashTex = tex(64, 64, (g) => {
   const r = g.createRadialGradient(32, 32, 2, 32, 32, 30);
@@ -2376,6 +2448,12 @@ function setWeapon(i) {
   if (!has(i)) { pop(kits.some(k => k.gun === i) ? 'PICK UP THE ' + WEAPONS[i].name.toUpperCase() + ' FIRST' : WEAPONS[i].name.toUpperCase() + ' COMES WITH WAVE ' + wavesFor(i), 1.2); sfx.click(); return; }
   S.weapon = i; swapT = 0.22; reloadT = 0; ads = 0; syncUi();
 }
+// 6, 7 and 8 hold two weapons: press again for the second one. F takes the hammer, and gives you back what you had.
+const SECOND = { 5: 11, 6: 12, 7: 13 }, KEYNAME = WEAPONS.map((_, i) => i < 10 ? (i + 1) % 10 : i === HAMMER ? 'F' : '');
+for (const k in SECOND) KEYNAME[SECOND[k]] = (+k + 1) + '+' + (+k + 1);
+function pressSlot(i) { const j = SECOND[i]; setWeapon(j && has(j) && (S.weapon === i || !has(i)) ? j : i); }
+let lastGun = 0;
+function pressHammer() { if (S.weapon === HAMMER) setWeapon(has(lastGun) ? lastGun : 0); else { lastGun = S.weapon; setWeapon(HAMMER); } }
 function nextWeapon(d) { let i = S.weapon; do i = (i + d + WEAPONS.length) % WEAPONS.length; while (!has(i)); setWeapon(i); }
 const SPARE = { rocket: 'ROCKETS', bolt: 'BOLTS', blade: 'BLADES' };
 const dry = () => { const k = WEAPONS[S.weapon].stock; return !!k && !freeAmmo() && stock[k] <= 0; };   // nothing left to load
@@ -2387,7 +2465,7 @@ function ammoNote() {
   if (dry()) return n ? '' : 'OUT OF ' + SPARE[WEAPONS[S.weapon].stock] + '. Find an ammo box or switch weapon';
   return n <= magOf(S.weapon) * 0.25 ? 'Press R to reload' : '';
 }
-function reload() { const w = WEAPONS[S.weapon]; if (reloadT > 0 || ammo[S.weapon] >= magOf(S.weapon) || player.dead) return;
+function reload() { const w = WEAPONS[S.weapon]; if (w.melee || reloadT > 0 || ammo[S.weapon] >= magOf(S.weapon) || player.dead) return;
   if (dry()) { if (!ammo[S.weapon]) { pop('NO ' + SPARE[w.stock] + ' LEFT', 0.9); sfx.click(); } return; }
   reloadT = reloadDur = w.reload * Math.pow(0.8, lvl('hands')); reloadTry = ''; reloads++; sfx.click(); }
 function finishReload(perfect) {
@@ -2435,6 +2513,7 @@ function soft(w, o) { return o.userData.core ? Object.assign({}, w, { dmg: w.dmg
 function fire() {
   const w = modded(S.weapon);
   if (real < nextShot || swapT > 0 || reloadT > 0 || player.dead) return;
+  if (w.melee) { swing(w); return; }
   if (ammo[S.weapon] <= 0) { reload(); return; }
   if (S.weapon === 7) { if (spool < SPUN) return; w.delay *= lerp(2.6, 1, (spool - SPUN) / (1 - SPUN)); }
   ammo[S.weapon]--; stats.shots++; nextShot = (w.auto && real - nextShot < 0.05 ? nextShot : real) + w.delay * (1 + 0.8 * player.iceHand) * (rushing() ? 0.6 : 1); hudDirty = true;
@@ -2448,6 +2527,7 @@ function fire() {
     const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * spread;
     const dir = base.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
     if (w.shot) { launchShot(w.shot, dir, w); continue; }
+    if (w.arc) { const f = arc(origin, dir, w, booms, muzzle); landed = f.hit; ends.push(pack(f.end)); continue; }
     if (w.spray) { const f = spew(origin, dir, w, booms); landed = f.hit; ends.push(pack(f.end)); continue; }
     ray.set(origin, dir);
     const hits = ray.intersectObjects(list, false);
@@ -2455,23 +2535,23 @@ function fire() {
     const flesh = [], seen = new Set(); let end = null;
     for (const h of hits) {
       const ref = h.object.userData.ref, n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate();
-      if (!ref) { end = h.point; if (h.object.userData.barrel) { booms.add(h.object.userData.barrel); landed = true; } burst(h.point, w.scope ? 14 : 5, n, 1.8, 0.8, 0xffe2b0); decal(h.point, n); break; }
+      if (!ref) { end = h.point; if (h.object.userData.barrel) { booms.add(h.object.userData.barrel); landed = true; } if (w.shrink) burst(h.point, 4, n, 1.6, 0.9, 0x9dff5a); else { burst(h.point, w.scope ? 14 : 5, n, 1.8, 0.8, 0xffe2b0); decal(h.point, n); } break; }
       if (seen.has(ref.owner)) continue;
       seen.add(ref.owner); flesh.push({ ref, n, p: h.point, w: soft(w, h.object) });
       if (flesh.length >= w.pierce) { end = h.point; break; }
     }
     if (!end) end = origin.clone().addScaledVector(dir, 60);
     for (const f of flesh) {
-      landed = true; bloodHit(f.ref, f.p, f.n, dir, w, w.pellets === 1 || i % 3 === 0);
+      landed = true; if (w.shrink) burst(f.p, 5, f.n, 1.8, 1, 0x9dff5a); else bloodHit(f.ref, f.p, f.n, dir, w, w.pellets === 1 || i % 3 === 0);
       const o = f.ref.owner, live = o instanceof Bot, d = f.p.distanceTo(origin);
-      partHit(f.ref, f.p, dir, f.w);
+      partHit(f.ref, f.p, dir, f.w); if (w.shrink && live && o.alive) o.shrink(w.shrink);
       if (S.weapon === 0 && live && f.ref.name === 'head') ricochet(f.p, o, w);
       if (fiery && live) o.ignite(2.6);
       if (S.weapon === 7 && live && o.alive) o.jolt({ k: [dir.x * 0.75, dir.z * 0.75] });   // a stream of bullets holds people back
       if (S.weapon === 2 && live && o.alive && d < 7) { const k = 1.3 * (1 - d / 9); o.jolt({ k: [dir.x * k, dir.z * k] }); }
     }
     if (i < 3) ends.push(pack(end));
-    if (S.weapon === 3) sonic(muzzle, end, dir, seen); else tracer(muzzle, end, fiery ? 0xff7a20 : undefined, fiery ? 0.1 : undefined, fiery ? 0.024 : undefined);
+    if (S.weapon === 3) sonic(muzzle, end, dir, seen); else if (w.shrink) beam(muzzle, end); else tracer(muzzle, end, fiery ? 0xff7a20 : undefined, fiery ? 0.1 : undefined, fiery ? 0.024 : undefined);
     if (fiery) burst(end, 4, UP, 2, 0.9, 0xff8a30);
   }
   if (S.weapon === 2 && !airShot && (!player.ground || base.y < -0.75)) {   // shotgun jump, once until you land
@@ -2481,10 +2561,75 @@ function fire() {
   shareShot(S.weapon, ends);
   for (const b of booms) blowBarrel(b);
   if (landed) stats.hits++;
-  if (!w.shot && !w.spray) chips(muzzle.clone().addScaledVector(base, -0.3), 1, right.clone().multiplyScalar(0.8).setY(0.6), 2);
+  if (!w.shot && !w.spray && !w.arc && !w.shrink) chips(muzzle.clone().addScaledVector(base, -0.3), 1, right.clone().multiplyScalar(0.8).setY(0.6), 2);
   shake = Math.min(1, shake + w.shake); recoil = 1; viewKick += w.kick * lerp(1, 0.6, ads); flashT = 0.05; flashLight.color.setHex(w.tint || 0xffc27a); flashLight.intensity = 2.4;
   if (S.weapon === 2) pumpT = 0.6; else if (S.weapon === 3) pumpT = 1.05; else if (S.weapon === 5) pumpT = w.delay;
   sfx.shot(S.weapon);
+}
+
+// Shrink ray: a green beam with rings that run along it.
+function beam(a, b) {
+  tracer(a, b, 0x9dff5a, 0.1, 0.03); tracer(a, b, 0xf0ffe0, 0.08, 0.01); const l = a.distanceTo(b), n = Math.min(9, Math.ceil(l / 1.5)), d = b.clone().sub(a).normalize(), x = new V3(-d.z, 0, d.x).normalize(), y = d.clone().cross(x);
+  for (let i = 0; i < n; i++) { const c = a.clone().addScaledVector(d, l * ((i + real * 3 % 1) / n)), q = 0.12 * (1 - i / n) + 0.04; for (let j = 0; j < 5; j++) { const t = j * 1.2566 + real * 9; spark(_b.copy(c).addScaledVector(x, Math.cos(t) * q).addScaledVector(y, Math.sin(t) * q), d, 0.6, 0.1, 0x9dff5a); } }
+}
+// The part of someone closest to where you aim. o, d: eye and direction. Returns { k, q, e, a }: name, place, metres off the line, metres along it.
+function aimedPart(b, o, d) {
+  let best = null; for (const k in BURNS) { if (!b.segs[k].on) continue; const q = b.jp(BURNS[k]); if (k === 'torso') q.y -= 0.2 * b.k; const c = q.clone().sub(o), a = c.dot(d), e = c.addScaledVector(d, -a).length(); if (a > 0 && (!best || e < best.e)) best = { k, q, e, a }; }
+  return best;
+}
+// Lightning gun: finds someone near the crosshair, and jumps on from there up to four times.
+function arc(o, d, w, booms, muzzle) {
+  const h = sweep(o, d, 24, false, null); let end = h ? h.p.clone() : o.clone().addScaledVector(d, 24), top = null, bs = 1e9;
+  for (const b of bots) { if (b.enter || !b.alive) continue; const c = aimedPart(b, o, d); if (!c || c.a > 24 || c.e > 0.3 + c.a * 0.07 || c.e + c.a * 0.03 > bs || !clearLine(o.x, o.y, o.z, c.q.x, c.q.y, c.q.z)) continue; bs = c.e + c.a * 0.03; top = { b, c }; }
+  if (!top) { if (h && h.o.userData.barrel) booms.add(h.o.userData.barrel); zap(muzzle, end, 0.08); if (h) burst(end, 4, h.n, 2, 1, 0xa8c8ff); return { hit: false, end }; }
+  const done = new Set([top.b]), shot = (b, k, q, from, m) => { const g = q.clone().sub(from).normalize(); zap(from, q, 0.08); burst(q, 3, UP, 2, 1.2, 0xa8c8ff); partHit(b.segs[k], q, g, m); if (b.alive) b.jolt({ stagger: 0.16, vp: rnd(-2.5, 2.5), vr: rnd(-2.5, 2.5) }); };
+  end = top.c.q.clone(); shot(top.b, top.c.k, end, muzzle, w); let p = end; const weak = Object.assign({}, w, { dmg: w.dmg * 0.6 });
+  for (let i = 0; i < 4; i++) {
+    let to = null, bd = 5.5, at = null; for (const b of bots) { if (done.has(b) || b.enter || !b.alive) continue; const q = b.jp('shL'), l = q.distanceTo(p); if (l < bd && clearLine(p.x, p.y, p.z, q.x, q.y, q.z)) { bd = l; to = b; at = q; } }
+    if (!to) break; done.add(to); const k = pick(Object.keys(BURNS).filter(k => to.segs[k].on && k !== 'head')); at = to.jp(BURNS[k]); shot(to, k, at, p, weak); p = at;
+  }
+  return { hit: true, end };
+}
+// Hammer. A swing lands after 0.2 s and hits everyone in front of you; started in the air, it comes down with you and shakes the ground.
+let blow = null, arm = -0.25;
+function swing(w) { if (blow) return; blow = { t: 0, w, hit: false, air: false }; stats.shots++; nextShot = real + w.delay * (1 + 0.8 * player.iceHand) * (rushing() ? 0.6 : 1); sfx.swing(); shareShot(HAMMER, []); }
+function updateHammer(dt) {
+  if (blow && (S.weapon !== HAMMER || player.dead)) blow = null;
+  if (blow) {
+    blow.t += dt;
+    if (!blow.hit && blow.t > 0.2) {
+      if (!blow.air && !player.ground && player.pos.y - groundAt(player.pos, 0.36, player.pos.y) > 0.5) { blow.air = true; player.vy = Math.min(player.vy, 3) - 9; }
+      if (!blow.air) { blow.hit = true; smite(blow.w); } else if (player.ground || blow.t > 3) { blow.hit = true; blow.t = 0.25; nextShot = real + 0.55; if (player.ground) pound(blow.w); }
+    }
+    if (blow.hit && blow.t > 0.62) blow = null;
+  }
+  const to = !blow ? -0.25 : !blow.hit ? 0.8 : blow.t < 0.42 ? -1.75 : -0.25; arm += (to - arm) * damp(blow && blow.hit && to < -1 ? 34 : 15, dt);
+  const a = guns[HAMMER].userData.arm; a.rotation.set(arm, 0, 0.12 + clamp(-arm - 0.25, 0, 1.5) * 0.28);
+}
+function smite(w) {
+  const o = new V3(), d = new V3(); aimRay(o, d); const f = new V3(d.x, 0, d.z).normalize(), out = f.clone().setY(clamp(d.y + 0.35, -0.2, 0.9)).normalize(); let n = 0;
+  for (const b of bots.slice()) {
+    if (b.enter || !b.alive) continue; const dx = b.pos.x - player.pos.x, dz = b.pos.z - player.pos.z, l = Math.hypot(dx, dz) || 1; if (l > 2.7 + (b.k - 1) * 0.8 || (dx * f.x + dz * f.z) / l < (l < 1 ? 0 : 0.55) || Math.abs(b.pos.y - player.pos.y) > 1.9) continue;
+    const c = aimedPart(b, o, d) || { k: 'torso', q: b.jp('shL') }; if (!clearLine(o.x, o.y, o.z, c.q.x, c.q.y, c.q.z)) continue;
+    n++; const ref = b.segs[c.k]; bloodHit(ref, c.q, out.clone().negate(), out, w, true); partHit(ref, c.q, out, w); if (b.alive) b.jolt({ k: [f.x * 11, f.z * 11], stagger: 0.9, vp: 4 });
+  }
+  const near = (p, r) => { const x = p.x - o.x, z = p.z - o.z, l = Math.hypot(x, z) || 1; return l < r && (x * f.x + z * f.z) / l > 0.4 && Math.abs(p.y - o.y) < 2; };
+  let soft = n; for (const B of bodies) if (B.pts.some(q => near(q.p, 2.4))) { kick(B, out, 9, 1.4); soft++; }
+  for (const q of foes.slice()) if (near(q.p, 3.2)) { burst(q.p, 18, f, 4, 0.8, 0xffe2b0); scene.remove(q.m); foes.splice(foes.indexOf(q), 1); soft++; pop('SWATTED', 0.7); }
+  for (const g of nades) if (near(g.p, 2.8)) { g.v.copy(d).multiplyScalar(22); g.v.y += 3; soft++; }
+  for (const b of barrels.slice()) if (near(new V3(b.x, o.y, b.z), 2.3)) { blowBarrel(b); soft++; break; }
+  const h = sweep(o, d, 2.5, false, null); if (h && !n) { burst(h.p, 16, h.n, 3, 0.9, 0xffe2b0); smoke(h.p, 0.5, 0.7, 0xb8a888); if (!h.o.userData.barrel) decal(h.p, h.n); soft++; }
+  if (n) { stats.hits++; freeze = Math.max(freeze, 0.05); } if (soft) { sfx.smash(); shake = Math.min(1, shake + (n ? 0.5 : 0.3)); viewKick -= 0.03; }
+}
+function pound(w) {
+  const c = new V3(player.pos.x - Math.sin(player.yaw) * 1.2, player.pos.y, player.pos.z - Math.cos(player.yaw) * 1.2), R = 4.8; let n = 0;
+  for (const b of bots.slice()) {
+    if (b.enter || !b.alive || Math.abs(b.pos.y - c.y) > 1.5) continue; const dx = b.pos.x - c.x, dz = b.pos.z - c.z, l = Math.hypot(dx, dz) || 1; if (l > R + b.k * 0.3) continue;
+    const k = 1 - 0.6 * Math.min(1, l / R); n++; spray(b.jp('knL'), UP, 14, 3, 0.7); b.jolt({ hp: w.dmg * 0.8 * k * (b.frozen > 0 ? 2 : 1), k: [dx / l * 9 * k, dz / l * 9 * k], up: 8 * k, stagger: 1.4, vp: -4, d: [dx / l * 0.7, 0.8, dz / l * 0.7], J: 9 });
+  }
+  for (const B of bodies) if (B.pts[0].p.distanceTo(c) < R) kick(B, UP, 5, 1.6);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; smoke(_a.set(c.x + Math.cos(a) * R * 0.5, c.y + 0.2, c.z + Math.sin(a) * R * 0.5), 1, 0.9, 0xb8a084); }
+  burst(c, 40, UP, 4, 1.4, 0xd8c09a); ring.position.set(c.x, c.y + 0.04, c.z); ring.visible = true; ringT = 0.45; sfx.smash(); sfx.shock(); shake = 1; viewKick -= 0.05; if (n) { stats.hits++; pop('GROUND SLAM' + (n > 1 ? ' \u00d7' + n : ''), 0.9); }
 }
 
 // Flamethrower: a cone of fire in front of you. Each puff burns one part of everyone in it.
@@ -2638,7 +2783,7 @@ function resetRoom() {
   for (const k in stats) stats[k] = 0;
   G.over = false; hintT = 0; ui.hint.textContent = ''; reviveT = 0; tellAll(['reset']); for (const p of net.peers.values()) { p.dead = false; p.picking = false; }
   target = 5; respawnT = 0; hitInfo = null; reloadT = 0; ads = 0; nextShock = 0; freeze = lastKill = shake = 0; ui.lens.textContent = ''; mouseDown = false; freeY = null; edgeX = 0;
-  owned.forEach((_, i) => { owned[i] = i < 2 || S.all; }); if (!has(S.weapon)) S.weapon = 0; chain = 0; sayT = 0;
+  owned.forEach((_, i) => { owned[i] = ARRIVES[i] === 1 || S.all; }); if (!has(S.weapon)) S.weapon = 0; chain = 0; sayT = 0;
   G.perks = {}; G.choice = null; hotMag.fill(false); ammo.forEach((_, i) => { ammo[i] = WEAPONS[i].mag; });
   fillBarrels();
   Object.assign(player, { hp: 100, focus: 100, dead: false, hurt: 0, roll: 0, iceHand: 0, iceLeg: 0 }); toStart(); fillSupplies();
@@ -2761,6 +2906,7 @@ const SHOT = {   // how each one looks and moves; +Z is forward
   bolt: { speed: 46, life: 4, make() { const g = new T.Group(); g.add(box(0.016, 0.016, 0.62, boltMat, 0, 0, 0), box(0.05, 0.004, 0.09, gMetal, 0, 0, -0.27), box(0.004, 0.05, 0.09, gMetal, 0, 0, -0.27)); return g; } },
   pulse: { speed: 46, life: 1.6, make: () => frostBall(0.06, 0.5) },
   ball: { speed: 19, life: 6, make: () => frostBall(0.17, 1.3) },
+  spear: { speed: 46, life: 0.8, make: () => spearMesh(0.7) },
   blade: { speed: 27, life: 3, make() { const g = new T.Group(), b = bladeMesh(0.4, hotRim); g.add(b); g.userData.spin = b; return g; } },
 };
 function launchShot(kind, dir, w) {
@@ -2828,6 +2974,7 @@ function hitFlesh(s, h, dir) {
     spray(p, dir, 40, 7, 0.2); return;
   }
   if (s.kind === 'pulse') { if (++s.bounces >= w.pierce) endShot(s); return; }
+  if (s.kind === 'spear') { reelIn(s, ref, o, p, dir); return; }
   // A bolt drags off whatever it broke loose; otherwise it stays in the wound.
   const B = lastTorn || (o instanceof Bot || o.fade ? null : o);
   if (B) {
@@ -2862,12 +3009,36 @@ function hitWall(s, h, dir) {
     }
     restBlade(s, h.p); return;
   }
+  if (s.kind === 'spear') {   // holds in the wall and pulls you over
+    burst(h.p, 14, h.n, 2.4, 0.8, 0xffe2b0); s.age = 9; s.p.copy(h.p).addScaledVector(dir, -0.25); poseShot(s); keepBolt(s.m); endShot(s, true); sfx.thunk();
+    if (h.p.distanceTo(player.pos) > 2.5) { player.hook = { p: h.p.clone(), t: 1.6 }; reel = { m: s.m, t: 1.6 }; sfx.leap(); } return;
+  }
   // Energy ball: bounce, leaning towards the nearest person.
   s.v.reflect(h.n); burst(h.p, 16, h.n, 2.6, 0.8, 0xc8f3ff); throwIce(h.p, h.n, 4, 2.5); sfx.ping(); const sp = SHOT.ball.speed;
   let near = null, bd = 26; for (const b of bots) if (!b.enter) { const d = b.pos.distanceTo(s.p); if (d < bd) { bd = d; near = b; } }
   if (near) { _a.set(near.pos.x, near.pos.y + near.torsoY + 0.2, near.pos.z).sub(s.p).normalize(); if (_a.dot(h.n) > 0.1) s.v.normalize().lerp(_a, 0.55); }
   s.v.setLength(sp);
   if (++s.bounces > 9) popBall(s);
+}
+// Harpoon: people come to you, dead or alive. You go to whoever is too heavy.
+let reel = null; const rope = new T.Mesh(geoBox, new T.MeshBasicMaterial({ color: 0x2a2018 })); rope.visible = false; rope.frustumCulled = false; scene.add(rope);
+function reelIn(s, ref, o, p, dir) {
+  const B = o instanceof Bot && o.alive ? null : lastTorn || (o instanceof Bot || o.fade ? null : o);
+  if (ref.vis.parent) { ref.vis.updateWorldMatrix(true, false); s.m.position.copy(p).addScaledVector(dir, -0.2); ref.vis.attach(s.m); keepBolt(s.m); endShot(s, true); reel = { m: s.m, t: 0.8 }; } else endShot(s);
+  sfx.thunk(); if (B) { const c = player.pos.clone().sub(B.pts[0].p), l = c.length(); c.y += 1 + l * 0.35; kick(B, c.normalize(), Math.min(17, 3 + l * 1.3), 0.3); return; }
+  if (!o.alive) return; if (o.tank) { player.hook = { bot: o, p: p.clone(), t: 1.4 }; reel.t = 1.4; sfx.leap(); } else { o.yank(player.pos); if (o.pos.distanceTo(player.pos) > 3) pop('REELED IN', 0.8); }
+}
+// The rope pulls until you are there, or until you jump off. At the end you hop up, which gets you over a ledge.
+function pulled(dt) {
+  const h = player.hook; if (!h) return; h.t -= dt; h.on = (h.on || 0) + dt; if (h.bot) { if (!h.bot.alive) { player.hook = null; return; } h.p.copy(h.bot.jp('shL')); }
+  const x = h.p.x - player.pos.x, y = h.p.y - player.pos.y - 1.1, z = h.p.z - player.pos.z, l = Math.hypot(x, y, z), end = h.bot ? 2.6 : 1.3;
+  if (l < end || h.t <= 0 || (keys.Space && h.on > 0.15)) { player.hook = null; if (reel) reel.t = 0; player.vy = h.bot ? 3 : Math.max(player.vy, 7.5); if (l < end) { const k = h.bot ? 0.1 : 0.3; player.vel.x *= k; player.vel.z *= k; } player.ground = false; return; }
+  const v = Math.min(24, 10 + h.on * 40); player.vel.x = x / l * v; player.vel.z = z / l * v; player.vy = y / l * v + JUMP_G * dt; player.ground = false;
+}
+function updateRope(dt) {
+  const s = shots.find(s => s.kind === 'spear'); if (reel && (reel.t -= dt) <= 0) reel = null; const m = s ? s.m : reel && inScene(reel.m) ? reel.m : null;
+  rope.visible = !!m && started && !player.dead; if (!rope.visible) return;
+  const a = S.weapon === 11 ? muzzleWorld() : new V3(player.pos.x, player.pos.y + 1, player.pos.z), b = m.getWorldPosition(new V3()); rope.position.copy(a).add(b).multiplyScalar(0.5); rope.lookAt(b); rope.scale.set(0.018, 0.018, a.distanceTo(b));
 }
 function restBlade(s, at) { s.age = 9; s.p.copy(at); poseShot(s); s.m.userData.blade = true; keepBolt(s.m); endShot(s, true); sfx.thunk(); }   // stays there to be picked up
 function popBall(s) {   // ends in a cold blast that freezes everyone near it, and your hands too
@@ -2908,7 +3079,7 @@ function updateShots(dt) {
     }
     if (s.carry) s.carry.pt.pin.copy(s.p);
     poseShot(s); if (s.kind === 'blade') { s.m.userData.spin.rotation.y += dt * 10; for (const [k, h] of [['x', HX - 0.3], ['z', HZ - 0.3]]) if (Math.abs(s.p[k]) > h) { s.p[k] = clamp(s.p[k], -h, h); s.v[k] = -Math.sign(s.p[k]) * Math.abs(s.v[k]); }   // never over the wall
-      if (s.age > 0.15 && Math.random() < 0.5) spark(s.p, UP, 0.4, 0.6, 0xffa24a); } else if (s.kind !== 'pulse') lit = s; else if (Math.random() < 0.5) spark(s.m.position, UP, 0.3, 1, 0xc8f3ff);
+      if (s.age > 0.15 && Math.random() < 0.5) spark(s.p, UP, 0.4, 0.6, 0xffa24a); } else if (s.kind !== 'pulse' && s.kind !== 'spear') lit = s; else if (Math.random() < 0.5) spark(s.m.position, UP, 0.3, 1, 0xc8f3ff);
     if (s.kind === 'pulse' || s.kind === 'ball') s.m.children[0].rotation.z += dt * 14;
     if (s.kind === 'ball') { s.m.children[1].scale.setScalar(rnd(1.1, 1.5)); smoke(s.p, 0.5, 0.6, 0xcfefff); }
   }
@@ -3000,7 +3171,7 @@ function updateNades(dt) {
   }
 }
 function clearShots() {
-  while (shots.length) endShot(shots[0]);
+  while (shots.length) endShot(shots[0]); reel = player.hook = blow = null; rope.visible = false;
   while (nades.length) takeNade(nades[0]);
   while (foes.length) scene.remove(foes.pop().m); burning.length = 0; heat = 0;
   for (const m of stuck) if (m.parent) m.parent.remove(m); stuck.length = 0;
@@ -3053,7 +3224,7 @@ const showMats = new Map(), showMat = m => showMats.get(m) || showMats.set(m, m.
 function gunModel(i) {
   const g = new T.Group(), m = new T.Group(); for (const c of guns[i].children) m.add(c.clone());
   m.traverse(o => { if (o.isMesh) { o.material = showMat(o.material); o.castShadow = true; } });
-  const b = new T.Box3().setFromObject(m), c = b.getCenter(new V3()), k = 1.15 / Math.max(b.max.z - b.min.z, 0.5); m.scale.setScalar(k); m.position.copy(c).multiplyScalar(-k); m.position.y += 0.85;
+  const b = new T.Box3().setFromObject(m), c = b.getCenter(new V3()), k = 1.15 / Math.max(b.max.z - b.min.z, b.max.y - b.min.y, 0.5); m.scale.setScalar(k); m.position.copy(c).multiplyScalar(-k); m.position.y += 0.85;
   g.add(m, new T.Mesh(beamGeo, beamMat)); return g;
 }
 function placeGun(i) {
@@ -3127,7 +3298,7 @@ function reward(b, head, near) {
   const pts = ((b.boss || b.mage ? 2500 : b.big ? 500 : b.kind === 'heavy' ? 250 : b.kind === 'gunner' ? 150 : 100) + (head ? 100 : 0)) * G.combo;
   if (guest()) tellHost(['pts', pts]); else G.score += pts; if (head) stats.heads++; stats.kills++;
   player.focus = Math.min(100, player.focus + (head ? 20 : 12)); killFlash = 0.28;
-  pop((b.frozen > 0 ? 'SHATTERED ' : b.burn > 0 ? 'BURNED ' : head ? 'HEADSHOT ' : '') + '+' + pts + (G.combo > 1 ? '  \u00d7' + G.combo : ''), 1.1);
+  pop((b.squashed ? 'SQUASHED ' : b.frozen > 0 ? 'SHATTERED ' : b.burn > 0 ? 'BURNED ' : head ? 'HEADSHOT ' : '') + '+' + pts + (G.combo > 1 ? '  \u00d7' + G.combo : ''), 1.1);
 }
 function hurt(d, from) {
   if (player.dead) return;
@@ -3237,10 +3408,11 @@ function updatePlayer(dt) {
   const w = wish(), sp = lerp(RUN, 3.4, ads) * (1 + 0.12 * lvl('boots')) * (1 - 0.45 * player.iceLeg) * (rushing() ? 1.25 : 1) * (S.weapon === 7 ? 0.88 - 0.3 * spool : 1);
   if (player.iceLeg > 0) { const k = Math.exp(-1.4 * player.iceLeg * dt); v.x *= k; v.z *= k; }
   player.iceHand = Math.max(0, player.iceHand - dt / 4); player.iceLeg = Math.max(0, player.iceLeg - dt / 4);
+  pulled(dt);
   if (player.ground && keys.Space) { player.vy = JUMP; player.ground = false; }   // before friction, so hopping keeps speed
   if (player.ground) { const k = Math.exp(-(w.any ? 6 : 10) * dt); v.x *= k; v.z *= k; if (w.any) push(w.x, w.z, sp, 12, dt); }
   else if (w.any) { push(w.x, w.z, sp, 1.6, dt); push(w.x, w.z, 1.2, 60, dt); }
-  const now = Math.hypot(v.x, v.z); if (now > TOP) { v.x *= TOP / now; v.z *= TOP / now; }
+  const now = Math.hypot(v.x, v.z); if (now > TOP && !player.hook) { v.x *= TOP / now; v.z *= TOP / now; }
   const n = Math.ceil(Math.max(1, now * dt / 0.25)), h = dt / n;
   for (let i = 0; i < n; i++) {
     const ox = p.x, oz = p.z; p.x += v.x * h; p.z += v.z * h;
@@ -3249,7 +3421,7 @@ function updatePlayer(dt) {
   for (const b of bots) {
     if (b.enter || Math.abs(p.y - b.pos.y) > 1.3) continue;
     const dx = p.x - b.pos.x, dz = p.z - b.pos.z, d = Math.hypot(dx, dz);
-    const near = b.big ? 0.62 * b.k : 0.75; if (d < near && d > 1e-4) { p.x = b.pos.x + dx / d * near; p.z = b.pos.z + dz / d * near; }
+    const near = b.big ? 0.62 * b.k : b.tiny > 0.7 ? 0.1 : 0.75; if (d < near && d > 1e-4) { p.x = b.pos.x + dx / d * near; p.z = b.pos.z + dz / d * near; }
   }
   const pad = player.vy <= 0.1 && padAt(p);
   if (pad) { player.vy = pad.vy; v.x = pad.vx; v.z = pad.vz; player.ground = false; viewKick -= 0.03; sfx.pad(1); }
@@ -3287,7 +3459,7 @@ function menuView() {
   const half = Math.tan(camera.fov * Math.PI / 360) * 1.7, wide = innerWidth > 820 && !$('start').classList.contains('help');
   menuGuns.forEach((g, j) => { g.visible = wide && i === j; });
   menuGuns[i].position.set(half * camera.aspect * 0.46, half * 0.04, -1.7).applyQuaternion(camera.quaternion).add(camera.position); menuGuns[i].rotation.set(0.12, camera.rotation.y + 1.2 + (still ? 0 : (t % 4.5) * 0.7), 0);
-  if (i !== menuShown) { menuShown = i; $('showName').textContent = WEAPONS[i].name.toUpperCase(); $('showTip').textContent = WEAPONS[i].tip; $('showWave').textContent = i < 2 ? 'Yours from the start' : 'Unlocks in wave ' + wavesFor(i); $('best').textContent = G.best ? 'Your best score alone: ' + G.best.toLocaleString('en') : ''; }
+  if (i !== menuShown) { menuShown = i; $('showName').textContent = WEAPONS[i].name.toUpperCase(); $('showTip').textContent = WEAPONS[i].tip; $('showWave').textContent = ARRIVES[i] === 1 ? 'Yours from the start' : 'Unlocks in wave ' + wavesFor(i); $('best').textContent = G.best ? 'Your best score alone: ' + G.best.toLocaleString('en') : ''; }
 }
 
 /* ---------- interface ---------- */
@@ -3303,7 +3475,7 @@ function syncUi() {
   document.body.classList.toggle('free', started && freeAim && !locked);
   ui.cross.dataset.w = WEAPONS[S.weapon].name.split(' ')[0].toLowerCase();
   ui.wname.textContent = WEAPONS[S.weapon].name.toUpperCase(); ui.tip.textContent = WEAPONS[S.weapon].tip;
-  ui.wlist.innerHTML = WEAPONS.map((w, i) => { if (!has(i)) return ''; const t = i === S.weapon ? 'b' : 'span'; return '<' + t + '>' + (i + 1) % 10 + ' ' + w.name + '</' + t + '>'; }).filter(Boolean).join(' ');
+  ui.wlist.innerHTML = WEAPONS.map((w, i) => { if (!has(i)) return ''; const t = i === S.weapon ? 'b' : 'span'; return '<' + t + '>' + KEYNAME[i] + ' ' + w.name + '</' + t + '>'; }).filter(Boolean).join(' ');
   ui.keys.hidden = !S.help;
   const chip = (t, on, cool) => '<span class="chip' + (cool ? ' cool' : on ? ' on' : '') + '">' + t + '</span>';
   ui.chips.innerHTML = (net.role ? chip(S.slow ? 'Rush' : 'Rush off', false, S.slow > 0) + chip('Code ' + net.code, true) : chip('Time ' + SLOW[S.slow] + '\u00d7', true, S.slow > 0)) + (S.mode === 'practice' ? chip(S.chase ? 'Attacking' : 'Standing', S.chase) + chip(S.respawn ? 'Respawn on' : 'Respawn off', S.respawn) : '') + (S.debug ? chip('Skeleton', true, true) : '') + (S.mute ? chip('Muted', false) : '');
@@ -3341,7 +3513,7 @@ function updateHud(dt) {
     : n + ' up, ' + stats.down + ' down, ' + stats.limbs + (stats.limbs === 1 ? ' limb off' : ' limbs off');
   ui.score.textContent = G.score.toLocaleString('en');
   ui.hpNum.textContent = Math.ceil(player.hp); ui.hpFill.style.width = Math.min(1, player.hp / maxHp()) * 100 + '%';
-  ui.ammo.textContent = reloadT > 0 ? 'RELOADING' : ammo[S.weapon] + ' / ' + magOf(S.weapon) + (WEAPONS[S.weapon].stock && !freeAmmo() ? '  +' + stock[WEAPONS[S.weapon].stock] + ' SPARE' : '') + (hotMag[S.weapon] ? '  HOT' : '');
+  ui.ammo.textContent = WEAPONS[S.weapon].melee ? 'NO AMMO NEEDED' : reloadT > 0 ? 'RELOADING' : ammo[S.weapon] + ' / ' + magOf(S.weapon) + (WEAPONS[S.weapon].stock && !freeAmmo() ? '  +' + stock[WEAPONS[S.weapon].stock] + ' SPARE' : '') + (hotMag[S.weapon] ? '  HOT' : '');
   const cnt = k => freeAmmo() ? '\u221e' : stock[k];
   ui.extra.textContent = 'Q Grenades ' + cnt('nade') + (WEAPONS[S.weapon].alt ? ', right click frost balls ' + cnt('ball') : ''); ui.ammo.classList.toggle('hot', hotMag[S.weapon] && reloadT <= 0); ui.ammo.classList.toggle('low', reloadT <= 0 && ammo[S.weapon] <= magOf(S.weapon) * 0.25);
   if (hitInfo) {
@@ -3427,22 +3599,23 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   if (G.choice && !paused && /^Digit[123]$/.test(e.code)) { choose(+e.code[5] - 1); return; }
   switch (e.code) {
-    case 'Digit1': setWeapon(0); break;
-    case 'Digit2': setWeapon(1); break;
-    case 'Digit3': setWeapon(2); break;
-    case 'Digit4': setWeapon(3); break;
-    case 'Digit5': setWeapon(4); break;
-    case 'Digit6': setWeapon(5); break;
-    case 'Digit7': setWeapon(6); break;
-    case 'Digit8': setWeapon(7); break;
-    case 'Digit9': setWeapon(8); break;
-    case 'Digit0': setWeapon(9); break;
+    case 'Digit1': pressSlot(0); break;
+    case 'Digit2': pressSlot(1); break;
+    case 'Digit3': pressSlot(2); break;
+    case 'Digit4': pressSlot(3); break;
+    case 'Digit5': pressSlot(4); break;
+    case 'Digit6': pressSlot(5); break;
+    case 'Digit7': pressSlot(6); break;
+    case 'Digit8': pressSlot(7); break;
+    case 'Digit9': pressSlot(8); break;
+    case 'Digit0': pressSlot(9); break;
     case 'ShiftLeft': case 'ShiftRight': if (!paused) leap(); return;
     case 'KeyQ': if (!paused) throwNade(); break;
     case 'KeyE': if (!paused) shock(); break;
     case 'KeyT': S.slow = S.mode === 'waves' ? (S.slow || player.focus < 10 ? 0 : 1) : (S.slow + 1) % SLOW.length; break;
     case 'KeyB': S.debug = !S.debug; break;
-    case 'KeyF': if (S.mode === 'practice') S.chase = !S.chase; break;
+    case 'KeyF': pressHammer(); break;
+    case 'KeyK': if (S.mode === 'practice') S.chase = !S.chase; break;
     case 'KeyV': if (S.mode === 'practice') S.respawn = !S.respawn; break;
     case 'KeyG': if (S.mode === 'practice' && bots.length < 10 && spawnBot()) target = Math.max(target, bots.length); break;
     case 'KeyR': if (!paused) { if (reloadT > 0) timeReload(); else reload(); } break;
@@ -3474,7 +3647,7 @@ function updateGun(dt) {
   const gw = WEAPONS[S.weapon];
   if (reloadT > 0 && !paused) { reloadT -= dt / (1 + 0.6 * player.iceHand) * (rushing() ? 1.5 : 1); if (reloadT <= 0) finishReload(false); }
   if (started && !paused && !player.dead && !ammo[S.weapon] && reloadT <= 0 && swapT <= 0 && real > nextShot - gw.delay * 0.6 && !dry()) reload();   // empty: reload without being asked
-  const aiming = rDown && !gw.alt && started && !paused && !player.dead && reloadT <= 0 && swapT <= 0;
+  const aiming = rDown && !gw.alt && !gw.melee && started && !paused && !player.dead && reloadT <= 0 && swapT <= 0;
   ads += ((aiming ? 1 : 0) - ads) * damp(gw.scope ? 11 : 16, dt); if (!aiming && ads < 0.004) ads = 0;
   const fov = lerp(BASE_FOV, gw.fov, gw.scope ? sstep(0.35, 0.95, ads) : ads);
   if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -3498,12 +3671,13 @@ function updateGun(dt) {
     whirT -= dt; if (spool > 0.05 && S.weapon === 7 && whirT <= 0) { whirT = 0.09; sfx.whir(spool); }
   }
   handIce.visible = player.iceHand > 0.02 && !scoped() && started && !player.dead; if (handIce.visible) { handIce.scale.setScalar(0.4 + 0.6 * player.iceHand); gunRoot.rotation.z += Math.sin(real * 47) * 0.012 * player.iceHand; }
+  if (!paused) { updateHammer(dt); updateRope(dt); } guns[11].userData.load.visible = ammo[11] > 0;
   const pump = guns[2].userData.pump;
   pump.position.z = -0.32 + (pumpT > 0.12 && pumpT < 0.45 ? Math.sin(Math.PI * (pumpT - 0.12) / 0.33) * 0.09 : 0);
   guns[3].userData.bolt.position.z = 0.02 + (S.weapon === 3 && pumpT > 0.3 && pumpT < 0.85 ? Math.sin(Math.PI * (pumpT - 0.3) / 0.55) * 0.09 : 0);
   guns[4].userData.load.visible = ammo[4] > 0 && real > nextShot - 0.35; guns[5].userData.load.visible = ammo[5] > 0 && (pumpT < 0.3 || S.weapon !== 5);
   { const b = guns[8].userData.load; b.visible = ammo[8] > 0 && real > nextShot - 0.3; b.rotation.y += dt * 2; }
-  flash.visible = S.weapon !== 5 && S.weapon !== 9 && S.weapon !== 8 && flashT > 0 && started && !scoped() && !player.dead;
+  flash.visible = S.weapon !== 5 && S.weapon !== HAMMER && S.weapon !== 11 && S.weapon !== 9 && S.weapon !== 8 && flashT > 0 && started && !scoped() && !player.dead;
   if (flash.visible) {
     flash.material.map = w.tint ? mistTex : flashTex; flash.material.color.setHex(w.tint || 0xffffff); const g = guns[S.weapon]; flash.position.set(0, 0.012, g.userData.muzzle.position.z - 0.03);
     const s = (S.weapon >= 2 && S.weapon !== 6 ? 0.34 : 0.2) * rnd(0.8, 1.2); flash.scale.set(s, s, s); flash.rotation.z = Math.random() * 6.28;
@@ -3683,7 +3857,7 @@ function warmUp() {
 // The PeerJS service only introduces the browsers to each other; the game itself runs directly between them.
 // 20 times a second everyone sends { e: events since last time, p: my player }. The host adds the raiders and the wave.
 // An event is [name, ...values]; GUEST_SAYS lists what a guest may send, HOST_SAYS what the host sends.
-const RATE = 1 / 20, PREFIX = 'limblab-coop-', MAXP = 4, KINDS = ['melee', 'gunner', 'heavy', 'frost', 'brute', 'boss', 'mage'], POSE = Object.keys(POSE0), SEGN = Object.keys(PART), FLY = ['rocket', 'bolt', 'pulse', 'ball', 'nade', 'blade'];
+const RATE = 1 / 20, PREFIX = 'limblab-coop-', MAXP = 4, KINDS = ['melee', 'gunner', 'heavy', 'frost', 'brute', 'boss', 'mage'], POSE = Object.keys(POSE0), SEGN = Object.keys(PART), FLY = ['rocket', 'bolt', 'pulse', 'ball', 'nade', 'blade', 'spear'];
 let peer = null, sendT = 0, reviveT = 0, teamT = 0;
 const num = (x, a, b) => { x = +x; return Number.isFinite(x) ? clamp(x, a, b) : clamp(0, a, b); };
 const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14) || 'Player';
@@ -3702,6 +3876,8 @@ class Puppet extends Bot {
   freeze(t) { tellHost(['ice', this.id, t]); }
   ignite(t) { if (this.burn < 1) { this.burn = 1.2; tellHost(['fire', this.id, t]); } }
   jolt(o) { this.fl.vp += o.vp || 0; this.fl.vr += o.vr || 0; tellHost(['jolt', this.id, o]); }
+  shrink(a) { tellHost(['shr', this.id, a]); }
+  yank() { tellHost(['yank', this.id]); }
   sever() { return null; }
   die() { /* only the host decides */ }
   follow(a) {
@@ -3712,6 +3888,7 @@ class Puppet extends Bot {
     if (this.frozen > 0) this.frozen = 9;
     for (const k of POSE) this.tgt[k] = n();
     for (const k of SEGN) { const s = this.segs[k], hp = a[i++] / 100 * s.max; if (s.on && Math.abs(hp - s.hp) > s.max * 0.004) { if (hp < s.hp) this.leak = Math.max(this.leak, 4); s.hp = hp; stain(s); } if (s.ice && this.cold <= 0) { s.ice = 0; dropShards(s); stain(s); } else if (s.on && this.cold * 0.45 > s.ice) { s.ice = this.cold * 0.45; stain(s); } }
+    const small = n(); if (small !== this.tiny) { this.tiny = small; this.size(); }
     if (!this.seenOnce) { this.seenOnce = true; this.pos.copy(this.to); this.drawY = this.drawTo; this.yaw = this.toYaw; }
   }
   update(dt) {
@@ -3730,7 +3907,7 @@ class Puppet extends Bot {
 const r100 = x => Math.round(x * 100);
 function botLine(b) {
   const f = (b.gaitName === 'crawl' ? 1 : 0) | (b.enter ? 2 : 0) | (b.burn > 0 ? 4 : 0) | (b.rage ? 8 : 0) | (b.frozen > 0 ? 16 : 0), mv = b.frozen > 0 ? 0 : 1;
-  return [b.id, r100(b.pos.x), r100(b.drawY), r100(b.pos.z), r100(b.vel.x * mv), r100(b.vel.z * mv), r100(b.yaw % 6.2832), f, r100(b.hopNow || 0), r100(b.cold)].concat(POSE.map(k => r100(b.pose[k])), SEGN.map(k => { const s = b.segs[k]; return s.on ? r100(s.hp / s.max) : 0; }));
+  return [b.id, r100(b.pos.x), r100(b.drawY), r100(b.pos.z), r100(b.vel.x * mv), r100(b.vel.z * mv), r100(b.yaw % 6.2832), f, r100(b.hopNow || 0), r100(b.cold)].concat(POSE.map(k => r100(b.pose[k])), SEGN.map(k => { const s = b.segs[k]; return s.on ? r100(s.hp / s.max) : 0; }), [r100(b.tiny)]);
 }
 
 /* friends: a figure in a bright vest, a name over its head */
@@ -3773,7 +3950,7 @@ function posePeer(p, dt) {
   if (p.dead) { P.tP = 1.3; P.hP = -0.6; P.saL = 2.2; P.saR = 1.9; P.elL = 0.7; P.knL = P.knR = 0.32; }
   else if (!p.ground) { P.hipL = 0.7; P.hipR = 0.15; P.knL = 1.1; P.knR = 0.7; }
   else { P.hipL = 0.75 * side * run; P.hipR = -0.75 * side * run; P.knL = 0.1 + run * 1.15 * Math.max(0, c); P.knR = 0.1 + run * 1.15 * Math.max(0, -c); P.tP = 0.12 * run; }
-  if (!p.dead) { P.shR = 1.45 + P.tP + p.pitch; P.elR = 0.12; P.shL = 1.25 + P.tP + p.pitch; P.elL = 0.35; P.saL = -0.35; P.saR = 0; P.hP = -p.pitch * 0.7; }
+  if (!p.dead) { P.shR = 1.45 + P.tP + p.pitch; P.elR = 0.12; P.shL = 1.25 + P.tP + p.pitch; P.elL = 0.35; P.saL = -0.35; P.saR = 0; P.hP = -p.pitch * 0.7; if (p.smack > 0) { p.smack -= dt; P.shR = p.smack > 0.3 ? 2.8 : 0.5; } }
   const q = damp(16, dt); for (const n of POSE) b.pose[n] += (P[n] - b.pose[n]) * q;
   b.pos.copy(p.pos); b.drawY = p.pos.y; b.yaw = p.yaw + Math.PI; b.apply(0, p.dead, dt, false);
   if (p.held !== p.weapon) {   // the same gun model the player sees, held along the forearm
@@ -3788,6 +3965,8 @@ function posePeer(p, dt) {
 function shareShot(w, ends) { if (net.role) { const ev = ['gun', net.id, w, ends]; tellHost(ev); tellAll(ev); } }
 function showShot(p, w, ends) {
   const from = p.body.N.elR.localToWorld(new V3(0, -0.75, 0.05)); if (WEAPONS[w].spray) { if (ends[0]) jet(from, ends[0], 7); sfx.flames(camera.position.distanceTo(p.pos)); return; }
+  if (WEAPONS[w].melee) { p.smack = 0.5; sfx.swing(); return; } if (WEAPONS[w].arc) { if (ends[0]) zap(from, ends[0], 0.08); if (camera.position.distanceTo(p.pos) < 30) sfx.shot(13); return; }
+  if (WEAPONS[w].shrink) { if (ends[0]) beam(from, ends[0]); return; }
   p.body.fl.vp -= 1; burst(from, 6, UP, 2, 0.5, WEAPONS[w].tint || 0xffc46b);
   for (const e of ends) { tracer(from, e, w === 3 ? 0xdfe9f0 : undefined, w === 3 ? 0.6 : undefined); burst(e, 4, UP, 1.8, 0.8, 0xffe2b0); }
   if (camera.position.distanceTo(p.pos) < 34) sfx.enemyShot(camera.position.distanceTo(p.pos) * 0.6); if (WEAPONS[w].shot) return;
@@ -3818,10 +3997,12 @@ const GUEST_SAYS = {
   },
   cold(p, id, a, seg) { const b = botBy(id); if (b) b.chill(num(a, 0, 1), own(b.segs, seg) ? b.segs[seg] : null); },
   ice(p, id, t) { const b = botBy(id); if (b && !b.enter) b.freeze(num(t, 0, 5)); },
+  shr(p, id, a) { const b = botBy(id); if (b) b.shrink(num(a, 0, 0.2)); },
+  yank(p, id) { const b = botBy(id); if (b) b.yank(p.pos); },
   fire(p, id, t) { const b = botBy(id); if (b) b.ignite(num(t, 0, 4)); },
   jolt(p, id, o) {
     const b = botBy(id); if (!b || !o || typeof o !== 'object') return; const a = (v, i) => num(Array.isArray(v) ? v[i] : 0, -12, 12);
-    b.jolt({ k: [a(o.k, 0), a(o.k, 1)], stagger: num(o.stagger, 0, 2), vp: num(o.vp, -5, 5), vr: num(o.vr, -5, 5), hp: num(o.hp, 0, 200), d: [a(o.d, 0), a(o.d, 1), a(o.d, 2)], J: 2 });
+    b.jolt({ k: [a(o.k, 0), a(o.k, 1)], stagger: num(o.stagger, 0, 2), vp: num(o.vp, -5, 5), vr: num(o.vr, -5, 5), hp: num(o.hp, 0, 400), up: num(o.up, 0, 8), d: [a(o.d, 0), a(o.d, 1), a(o.d, 2)], J: 2 });
   },
   boom(p, at, R, dmg, cut) { explode(vec(at), num(R, 1, 5), num(dmg, 0, 800), 0, hitCut(cut)); },
   burn(p, at) { burnGround(vec(at), 2.3, 4.5, false); tellAll(['burn', pack(vec(at))], p.id); },
@@ -3844,7 +4025,7 @@ const HOST_SAYS = {
   hat(id, dir) { const b = botBy(id); if (b && b.segs.head.hat) throwHat(b.segs.head, unpack(dir), 5); },
   sev(id, seg, dir, J, cut, by) { const b = botBy(id); if (!b) return; Bot.prototype.sever.call(b, seg, unpack(dir), J, cut || undefined); if (by === net.id) { hitFlash = 0.14; if (hitInfo) { hitInfo.sev = true; hitInfo.cut = own(CUTS, cut) ? cut : 'shred'; hudDirty = true; } } },
   die(id, at, dir, J, head, cut, by, ice, burnt) {
-    const b = botBy(id); if (!b) return; b.by = by; b.frozen = ice ? 1 : 0; b.burn = burnt ? 1 : 0; Bot.prototype.die.call(b, unpack(at), unpack(dir), J, !!head, cut || undefined);
+    const b = botBy(id); if (!b) return; b.by = by; b.frozen = ice ? 1 : 0; b.burn = burnt ? 1 : 0; Bot.prototype.die.call(b, unpack(at), unpack(dir), J, head, cut || undefined);
     if (by === net.id && hitInfo) { hitInfo.kill = true; hudDirty = true; }
   },
   es(id, to, hit) { const b = botBy(id); if (!b) return; const from = b.N.elR.localToWorld(new V3(0, -0.5, 0.045)), e = unpack(to); burst(from, 8, UP, 2, 0.5, 0xffc46b); tracer(from, e); if (!hit) burst(e, 5, UP, 1.8, 0.8, 0xffe2b0); b.fl.vp -= 0.8; sfx.enemyShot(b.pos.distanceTo(player.pos)); },
@@ -3995,7 +4176,7 @@ function boot(data) {
   guns.forEach(g => { g.userData.prev = S.weapon; });
   resize(); resetRoom(); syncUi(); syncCamera(); warmUp();
   if (TEST) {
-    window.__lab = { deck, shapes, hats, throwHat, SHAPES, BUILDS, STYLES, batches, T, S, net, owned, press: setWeapon, nextWeapon, bringGuns, chain: () => [chain, called, voice && voice.name], planWave, spawnFor: spawnBot, quake, throwRock, hosting: hostGame, joining: joinGame, updateNet, bots, bodies, parts, player, camera, WEAPONS, colliders, tick, render, spawnBot, spawnAt, resetRoom, shock, removeBot, G, ammo, stock, shots, nades, stuck, gibList, foes, burning, heat: v => { if (v !== undefined) heat = v; return heat; }, throwFrost, chillPlayer, burnGround, altFire, throwNade, hurt, choose, explode, barrels, hot: hotMag, PERKS, reloadState: () => [reloadT, reloadDur, reloadTry], timeReload, stats, kits, dropKit, keys, leap, PADS, NAV, flows, nodeAt, groundAt, SUPPLY, BARRELS, DOORS, START, FIRST, useMap, travel, otherMap, map: () => MAP, MAPS, reset: resetRoom, flood, statics,
+    window.__lab = { swingNow: () => blow, reelNow: () => reel, pressSlot, pressHammer, sweep, deck, shapes, hats, throwHat, SHAPES, BUILDS, STYLES, batches, T, S, net, owned, press: setWeapon, nextWeapon, bringGuns, chain: () => [chain, called, voice && voice.name], planWave, spawnFor: spawnBot, quake, throwRock, hosting: hostGame, joining: joinGame, updateNet, bots, bodies, parts, player, camera, WEAPONS, colliders, tick, render, spawnBot, spawnAt, resetRoom, shock, removeBot, G, ammo, stock, shots, nades, stuck, gibList, foes, burning, heat: v => { if (v !== undefined) heat = v; return heat; }, throwFrost, chillPlayer, burnGround, altFire, throwNade, hurt, choose, explode, barrels, hot: hotMag, PERKS, reloadState: () => [reloadT, reloadDur, reloadTry], timeReload, stats, kits, dropKit, keys, leap, PADS, NAV, flows, nodeAt, groundAt, SUPPLY, BARRELS, DOORS, START, FIRST, useMap, travel, otherMap, map: () => MAP, MAPS, reset: resetRoom, flood, statics,
       begin(mode, all) { freeAim = true; begin(mode || 'practice', all); }, zoom(on) { rDown = on; }, reload,
       aimAt(v) { const e = camera.position; const dx = v.x - e.x, dy = v.y - e.y, dz = v.z - e.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = Math.atan2(dy, Math.hypot(dx, dz)); viewKick = 0; freeY = null; edgeX = 0; syncCamera(); },
       fireNow() { nextShot = 0; swapT = 0; reloadT = 0; if (!ammo[S.weapon]) ammo[S.weapon] = 1; spool = 1; fire(); }, hold(on) { mouseDown = on; }, spool: () => spool, setWeapon(i) { S.weapon = i; swapT = 0; syncUi(); } };

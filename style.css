@@ -111,6 +111,15 @@ body.free #view{cursor:none}
 #cross[data-w=saw]::after{display:block;left:-4px;top:-4px;width:8px;height:8px;border:2px solid var(--c);border-radius:50%;filter:drop-shadow(0 0 1px #000)}
 #cross[data-w=flamethrower]{--c:#ff8a3c}
 #cross[data-w=flamethrower]::after{display:block;left:-34px;top:-34px;width:68px;height:68px;border:3px dotted var(--c);border-radius:50%;filter:drop-shadow(0 0 1px #000)}
+/* Hammer: a wide arc. Harpoon: a hook. Shrink ray: brackets that point inwards. Lightning gun: a bolt. */
+#cross[data-w=hammer]::after{display:block;left:-26px;top:-26px;width:52px;height:52px;border:3px solid transparent;border-top-color:var(--c);border-radius:50%;filter:drop-shadow(0 0 1px #000)}
+#cross[data-w=hammer]::before,#cross[data-w=harpoon]::before,#cross[data-w=shrink]::before{display:block;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#cross[data-w=harpoon]{--c:#ffa24a}
+#cross[data-w=harpoon]::after{display:block;left:-12px;top:-4px;width:24px;height:20px;border:3px solid var(--c);border-top-color:transparent;border-radius:0 0 12px 12px;filter:drop-shadow(0 0 1px #000)}
+#cross[data-w=shrink]{--c:#9dff5a}
+#cross[data-w=shrink]::after{display:block;left:-18px;top:-18px;width:36px;height:36px;background:linear-gradient(45deg,var(--c) 7px,transparent 0) 0 100%/50% 50% no-repeat,linear-gradient(-45deg,var(--c) 7px,transparent 0) 100% 100%/50% 50% no-repeat,linear-gradient(135deg,var(--c) 7px,transparent 0) 0 0/50% 50% no-repeat,linear-gradient(-135deg,var(--c) 7px,transparent 0) 100% 0/50% 50% no-repeat;filter:drop-shadow(0 0 1px #000)}
+#cross[data-w=lightning]{--c:#9fc4ff}
+#cross[data-w=lightning]::before{display:block;left:-9px;top:-14px;width:18px;height:28px;background:var(--c);clip-path:polygon(60% 0,0 56%,44% 56%,34% 100%,100% 40%,56% 40%);filter:drop-shadow(0 0 1px #000)}
 #cross.hot{--c:#ff7a20}
 #cross[data-w=pulse]::after{display:block;left:calc(-17px - var(--g));top:-17px;width:calc(34px + var(--g)*2);height:34px;border:3px solid var(--c);border-color:transparent var(--c);border-radius:50%;filter:drop-shadow(0 0 1px #000)}
 #score{font:400 30px/1 var(--display);letter-spacing:.03em}

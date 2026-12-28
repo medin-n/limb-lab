@@ -30,12 +30,12 @@ slow and weak and reach full speed in wave 6.
 
 | Wave | New enemies | New weapon |
 | --- | --- | --- |
-| 1 | Raiders | Pistol and rifle |
-| 2 | Brutes: slow, a lot of health, slam the ground or throw rocks. The glowing core on their back takes triple damage | Shotgun |
+| 1 | Raiders | Pistol, rifle and hammer |
+| 2 | Brutes: slow, a lot of health, slam the ground or throw rocks. The glowing core on their back takes triple damage | Shotgun and harpoon gun |
 | 3 | Gunners and frost raiders | Sniper and machine gun |
 | 4 | Armoured raiders | Rocket launcher and saw launcher |
-| 5, 10, ... | A boss: the Giant, a huge brute | Crossbow and flamethrower (wave 5) |
-| 6, 11, ... | A boss: the Magician, who teleports | Pulse rifle (wave 6) |
+| 5, 10, ... | A boss: the Giant, a huge brute | Crossbow, flamethrower and shrink ray (wave 5) |
+| 6, 11, ... | A boss: the Magician, who teleports | Pulse rifle and lightning gun (wave 6) |
 | 7 | The fight moves to the second map, the Frost Yard | |
 
 The Magician vanishes every few seconds, sooner when you hurt him, and steps out of a cloud of
@@ -76,6 +76,8 @@ players to each other. Some strict company or school networks block direct conne
 | Left click | Fire |
 | Hold right click | Zoom in (sniper and crossbow use a scope; Shift steadies it). The pulse rifle fires a big frost ball instead |
 | 1 to 9, 0 or wheel | Pistol, rifle, shotgun, sniper, rocket launcher, crossbow, pulse rifle, machine gun, saw launcher, flamethrower |
+| 6, 7 or 8 pressed again | Harpoon gun, shrink ray, lightning gun |
+| F | Hammer, and back to the gun you had |
 | Q | Throw a grenade |
 | R | Reload; press again in the orange zone for a perfect reload |
 | E | Shockwave (6 second cooldown in Waves) |
@@ -85,7 +87,7 @@ players to each other. Some strict company or school networks block direct conne
 | N | Restart |
 | B, M, H | Skeleton view, sound, hide the key list |
 | L | Switch between the ink look and plain graphics |
-| F, G, V, X | Practice only: stand still, add a person, auto-respawn, fight the Magician |
+| K, G, V, X | Practice only: stand still, add a person, auto-respawn, fight the Magician |
 
 Movement follows Half-Life: you keep your speed in the air, and strafing while you
 turn adds to it. Blue pads throw you onto the roofs, the centre deck and the
@@ -122,14 +124,18 @@ Every weapon has an effect of its own, and they combine:
 | Saw launcher | The blade flies flat, takes off arms (aim high) or legs (aim low), bounces off walls and can be picked up again. It hardly hurts the rest of the body |
 | Flamethrower | Short reach; sets everyone in front of it alight |
 | Pulse rifle | Frost slows a raider, then freezes them solid. Frozen raiders take triple damage and shatter |
+| Hammer | Never runs out. Knocks people flying and swats rocks, frost balls and grenades away. Swung in the air it slams the ground and throws everyone near you up |
+| Harpoon gun | Reels raiders in to your feet. Stuck in a wall, a roof or a giant, it pulls you there instead; Space lets go |
+| Shrink ray | Makes raiders tiny, weak and slow for a few seconds. Run over them to squash them. Giants only shrink a little |
+| Lightning gun | A short beam that jumps on to four more people nearby |
 
 From wave 3 some gunners wear pale blue and throw frost balls you can dodge. One in
 the hands makes you fire and reload slower, one in the legs makes you run slower.
 Both thaw in about four seconds.
 
 Raiders come in ten styles with ten faces each, and in seven builds. Fat ones waddle and take more
-hits, small ones sprint and take fewer, tall ones stride. Headshots sometimes knock a hat off, which rolls
-away over the floor.
+hits, small ones sprint and take fewer, tall ones stride. A deadly headshot usually takes the head off,
+and sometimes knocks the hat off too, which rolls away over the floor.
 
 Every weapon also takes limbs off in its own way:
 
@@ -145,6 +151,9 @@ Every weapon also takes limbs off in its own way:
 | Saw launcher | Sliced clean off, often two at once |
 | Flamethrower | Burnt to ash, with no bleeding |
 | Pulse rifle | Freezes, snaps off and melts, with no bleeding |
+| Hammer | Smashed to pulp |
+| Harpoon gun | Dangles from the stump, then drops |
+| Lightning gun | Fried off, still twitching |
 | Grenade | Shrapnel shreds forearms and shins |
 
 The pistol and rifle disable a limb first and need another hit or two to take it
@@ -201,7 +210,7 @@ The file is in this order, each part under a comment header:
 - `HP`: hit points per body part. `HEAD_MULT` is the headshot multiplier.
 - `planWave`: wave size and the mix of raider types. `waveSpeed`, `waveTough`: how fast and
   strong they are. `updateGame`: spawn pace.
-- `wavesFor`: which wave brings which weapon. `CALLS`: what the voice says after how many kills.
+- `ARRIVES`: which wave brings which weapon. `CALLS`: what the voice says after how many kills.
 - `WEAPONS`: damage, push (`J`), flinch (`fl`), pellets, hip and zoomed spread,
   zoom (`fov`), magazine, reload time, `pierce`, `shake`, and `gib` (severs a limb at once).
 - `STYLES`, `outfit`, `Bot.dress`, `Bot.faceOf`: who raiders are and what they wear. `BUILDS`: height, width,
